@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="sr-Latn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Ashley snimci</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;700&display=swap">
+<style>
+*{box-sizing:border-box;margin:0}
+body{font:500 17px/1.4 "Barlow Semi Condensed",sans-serif;background:#f4efe4;color:#1d2a2b;min-height:100dvh;display:grid;place-items:center;padding:24px}
+form{width:min(100%,360px);background:#fffdf8;border:1px solid #ddd5c4;border-radius:12px;padding:32px 28px 28px;display:grid;gap:14px}
+h1{font-size:32px;line-height:1.05}
+p{color:#5c6a6a}
+label{font-weight:700;margin-top:6px}
+input,button{font:inherit;height:48px;border-radius:8px;padding:0 14px}
+input{border:1px solid #bdb39d;background:#fff;color:inherit}
+input:focus{outline:3px solid #0f8f6a;outline-offset:1px;border-color:#0f8f6a}
+button{border:0;background:#17494b;color:#fff3dc;font-weight:700;cursor:pointer}
+button:disabled{opacity:.6;cursor:default}
+#greska{color:#b3261e}
+#greska:empty{display:none}
+</style>
+</head>
+<body>
+<form id="ulaz">
+  <h1>Ashley snimci</h1>
+  <p>Tabla za tim.</p>
+  <label for="lozinka">Lozinka</label>
+  <input id="lozinka" type="password" autocomplete="current-password" required autofocus>
+  <button>Uđi</button>
+  <p id="greska" role="alert"></p>
+</form>
+<script>
+const forma = document.getElementById('ulaz')
+forma.onsubmit = async e => {
+  e.preventDefault()
+  const dugme = forma.querySelector('button'), greska = document.getElementById('greska')
+  dugme.disabled = true
+  greska.textContent = ''
+  try {
+    const o = await fetch('/api/tim/ulaz', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lozinka: forma.lozinka.value }) })
+    if (o.ok) return location.reload()
+    greska.textContent = o.status === 401 ? 'Pogrešna lozinka.' : 'Nešto nije u redu. Probaj ponovo.'
+  } catch {
+    greska.textContent = 'Nema veze sa serverom.'
+  }
+  dugme.disabled = false
+  forma.lozinka.select()
+}
+</script>
+</body>
+</html>

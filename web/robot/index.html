@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="sr-Latn">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#f3efe6">
+  <title>ASHLEY · Glasovne komande</title>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.185.1/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.185.1/examples/jsm/"
+      }
+    }
+  </script>
+  <style>
+    * { box-sizing: border-box }
+    :root { color: #173e39; background: #f3efe6; font-family: "Avenir Next", "Segoe UI", Arial, sans-serif }
+    body { margin: 0; min-height: 100svh; height: 100dvh; display: flex; flex-direction: column; background: radial-gradient(ellipse at 48% 34%,#fffdf7 0%,#f5f1e8 54%,#e9e4d9 100%) }
+    button, input { font: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation }
+    button { border: none; display: flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; transition: background .16s, transform .16s, color .16s }
+    button:active { transform: translateY(2px) }
+    :focus-visible { outline: 3px solid #d06739; outline-offset: 3px }
+    svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+    header, h1, #baterija, .red { display: flex; align-items: center }
+    header { justify-content: space-between; padding: max(26px,env(safe-area-inset-top)) 4vw 0 }
+    h1 { margin: 0; font-size: 24px; font-weight: 900; letter-spacing: .15em; gap: 12px }
+    h1 svg { color: #c95829; width: 34px; height: 34px; stroke-width: 3 }
+    #mikrofon { background: #164d45; color: white; gap: 9px; padding: 0 19px; border-radius: 32px; font-weight: 600; font-size: 14px; box-shadow: 0 3px 5px #10312816 }
+    #mikrofon svg { width: 18px }
+    #mikrofon[aria-pressed=true] { background: #b74920 }
+    main { position: relative; flex: 1; min-height: 250px }
+    canvas { position: absolute; width: 100%; height: 100%; display: block; touch-action: none }
+    #poruka { position: absolute; right: 4vw; top: 8px; max-width: min(92%, 340px); border-radius: 14px; background: #fffdf5ed; padding: 10px 15px; font-size: 14px; box-shadow: 0 3px 12px #28201015 }
+    #poruka:empty { display: none }
+    footer { display: grid; grid-template-columns: 1fr 1fr .58fr; align-items: stretch; width: min(1080px,95%); padding: 22px 0; margin: 0 auto max(26px,env(safe-area-inset-bottom)); border-radius: 26px; border: 1px solid #fffdf9; background: #fffcf5eb; box-shadow: 0 12px 36px #61452612, 0 2px 5px #6145260a }
+    section { min-width: 0; padding: 0 clamp(12px,1.8vw,28px) }
+    section + section { border-left: 1px solid #dedacf }
+    h2 { font-size: 11px; line-height: 16px; font-weight: 700; letter-spacing: .15em; text-transform: uppercase; color: #64726b; margin: 0 0 11px }
+    .red { gap: 6px; height: 68px }
+    .red button { flex: 1 1 0; border-radius: 14px; height: 100%; background: transparent; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 600; padding: 0 }
+    .red button[aria-pressed=true] { background: #dcebe2; color: #0b554a }
+    #komande button { background: #f2efe6; box-shadow: 0 2px 0 #ded9ce; height: calc(100% - 4px) }
+    #komande button:last-child { color: #b74419; background: #ffe5d4; box-shadow: 0 2px 0 #f4c5a7 }
+    #komande button.radi { background: #19564d; color: white; box-shadow: none; transform: translateY(2px) }
+    #komande button:last-child.radi { background: #bd5020; color: white }
+    @media (hover:hover) {
+      .red button:hover, #komande button:hover { background: #e4e4d8 }
+      #mikrofon:hover { background: #27675d }
+    }
+    #baterija { height: 68px; gap: 10px }
+    #baterija svg { flex: none }
+    output { min-width: 38px; font-size: 14px; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums }
+    input { min-width: 44px; width: 100%; margin: 0; height: 44px; accent-color: #186457 }
+    @media (max-width: 920px) {
+      footer { grid-template-columns: 1fr 1fr; padding: 16px 0 4px; width: min(740px,96%); margin-bottom: max(12px,env(safe-area-inset-bottom)) }
+      section:last-child { grid-column: 1/-1; border: 0; display: flex; align-items: center; gap: 18px; margin: 11px 14px 0; padding: 0; border-top: 1px solid #e4dfd5 }
+      section:last-child h2 { margin: 0 }
+      #baterija { height: 50px; flex: 1 }
+    }
+    @media (max-width: 650px) {
+      header { padding: max(16px,env(safe-area-inset-top)) 5vw 0 }
+      h1 { font-size: 18px; gap: 8px }
+      h1 svg { width: 27px; height: 27px }
+      #mikrofon { font-size: 12px; gap: 6px; padding: 0 13px }
+      footer { display: flex; flex-direction: column; width: 94%; gap: 13px; padding: 15px 12px 2px; border-radius: 22px }
+      section, section + section { border: 0; padding: 0 }
+      section:last-child { margin: 0; gap: 12px }
+      .red { gap: 4px; height: 59px }
+      .red button { font-size: clamp(10px,3vw,12px); gap: 4px; border-radius: 12px }
+      h2 { font-size: 10px; margin: 0 0 5px 4px }
+      #baterija { height: 48px; gap: 6px }
+      #komande { order: -1 }
+    }
+    @media (max-height: 670px) and (orientation: landscape) {
+      body { display: grid; grid-template: auto 1fr / 1fr min(360px,45vw) }
+      header { grid-column: 1/-1; padding: 8px 3vw }
+      footer { align-self: center; display: flex; flex-direction: column; gap: 8px; padding: 10px; margin: 0 auto 8px }
+      section, section + section, section:last-child { border: 0; padding: 0; margin: 0 }
+      .red { height: 56px; gap: 3px }
+      .red button { font-size: 10px; gap: 3px }
+      h2 { margin-bottom: 3px; font-size: 10px }
+      #baterija { height: 44px }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>
+      <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 14v4m6-9v14m7-20v26M23 9v14m6-9v4"/></svg>
+      ASHLEY
+    </h1>
+    <button id="mikrofon" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4m-4 0h8"/></svg>
+      <span>Uključi mikrofon</span>
+    </button>
+  </header>
+  <main>
+    <canvas aria-label="3D model robota ASHLEY. Prevucite za okretanje prikaza."></canvas>
+    <div id="poruka" role="status"></div>
+  </main>
+  <footer>
+    <section id="poze">
+      <h2>Raspoloženje</h2>
+      <div class="red"></div>
+    </section>
+    <section id="komande">
+      <h2>Kretanje</h2>
+      <div class="red"></div>
+    </section>
+    <section>
+      <h2><label for="nivo">Napunjenost</label></h2>
+      <div id="baterija">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="6" width="19" height="12" rx="3"/><path d="M23 10v4M5 10v4m4-4v4m4-4v4"/></svg>
+        <input type="range" id="nivo" min="0" max="100" value="70">
+        <output for="nivo">70%</output>
+      </div>
+    </section>
+  </footer>
+  <script type="module">
+    import * as T from 'three'
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
+    import { napraviRobota } from './robot.js'
+
+    const nadji = upit => document.querySelector(upit)
+    const platno = nadji('canvas')
+    const scena = new T.Scene()
+    const kamera = new T.PerspectiveCamera(22, 1, .03, 45)
+    const prikaz = new T.WebGLRenderer({ canvas: platno, antialias: true, alpha: true })
+    prikaz.setPixelRatio(Math.min(2, devicePixelRatio))
+    prikaz.toneMapping = T.ACESFilmicToneMapping
+    prikaz.toneMappingExposure = 1.12
+    prikaz.shadowMap.enabled = true
+    prikaz.shadowMap.type = T.PCFShadowMap
+
+    const soba = new RoomEnvironment()
+    const okolina = new T.PMREMGenerator(prikaz)
+    scena.environment = okolina.fromScene(soba, .025).texture
+    scena.environmentIntensity = .85
+    soba.dispose()
+    okolina.dispose()
+
+    const sunce = new T.DirectionalLight(0xffe4bf, 2.25)
+    sunce.castShadow = true
+    sunce.shadow.mapSize.set(1024, 1024)
+    Object.assign(sunce.shadow.camera, { left: -1.1, right: 1.1, bottom: -1.1, top: 1.1, near: .2, far: 9 })
+    sunce.shadow.normalBias = .0025
+    sunce.shadow.bias = -.00025
+    sunce.shadow.radius = 5
+    scena.add(sunce, sunce.target)
+
+    const robot = napraviRobota()
+    window.robot = robot
+    scena.add(robot.objekat)
+    const pod = new T.Mesh(new T.PlaneGeometry(15, 15), new T.ShadowMaterial({ opacity: .17, color: 0x4a3628 }))
+    pod.rotation.x = -Math.PI / 2
+    pod.receiveShadow = true
+    scena.add(pod)
+
+    function senka(x, z, sirina, dubina, gustina) {
+      const c = document.createElement('canvas')
+      c.width = c.height = 128
+      const cetka = c.getContext('2d')
+      const prelaz = cetka.createRadialGradient(64, 64, 0, 64, 64, 64)
+      prelaz.addColorStop(0, '#241507')
+      prelaz.addColorStop(1, '#24150700')
+      cetka.fillStyle = prelaz
+      cetka.fillRect(0, 0, 128, 128)
+      const materijal = new T.MeshStandardMaterial({
+        map: new T.CanvasTexture(c), transparent: true, opacity: gustina, depthWrite: false
+      })
+      const trag = new T.Mesh(new T.PlaneGeometry(sirina, dubina), materijal)
+      trag.position.set(x, .0001, z)
+      trag.rotation.x = -Math.PI / 2
+      oslonac.add(trag)
+    }
+
+    const oslonac = new T.Group()
+    scena.add(oslonac)
+    senka(0, 0, 1.46, .87, .29)
+    senka(0, 0, .99, .57, .33)
+    for (const s of [-1, 1]) senka(s * .408, 0, .26, .26, .64)
+
+    const orbita = new OrbitControls(kamera, platno)
+    orbita.enableDamping = true
+    orbita.enablePan = false
+    orbita.maxPolarAngle = Math.PI * .495
+    orbita.minDistance = 1.25
+    orbita.maxDistance = 8
+    orbita.target.set(.07, .445, 0)
+    kamera.position.set(-.81, .905, 3.05)
+    orbita.update()
+
+    function kadar() {
+      const skretanje = Math.abs(robot.objekat.rotation.y)
+      const raspon = Math.max(1.225 + .06 * skretanje, 1.33 / kamera.aspect)
+      kamera.fov = 2 * Math.atan(raspon / 6.35) * 180 / Math.PI
+      kamera.updateProjectionMatrix()
+    }
+
+    function velicina() {
+      const w = platno.clientWidth, h = platno.clientHeight
+      prikaz.setSize(w, h, false)
+      kamera.aspect = w / h
+      kadar()
+    }
+    new ResizeObserver(velicina).observe(platno)
+    velicina()
+
+    platno.addEventListener('pointermove', e => {
+      const r = platno.getBoundingClientRect()
+      robot.pogled(2 * (e.clientX - r.left) / r.width - 1, 1 - 2 * (e.clientY - r.top) / r.height)
+    })
+    platno.addEventListener('pointerleave', () => robot.pogled(0, 0))
+
+    const poze = {
+      tuzan: ['Tužan', 'M7 15a5 5 0 0 1-1-10 7 7 0 0 1 13 3 3.5 3.5 0 1 1 0 7H7ZM8 18l-1 2m6-2-1 3m6-3-1 2'],
+      slusa: ['Sluša', 'M4 10a7 7 0 1 1 12 5c-2 2-1 6-5 6a4 4 0 0 1-4-4M8 10a3 3 0 1 1 5 2l-2 2M21 5q3 5 0 9'],
+      zbunjen: ['Zbunjen', 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM9 9a3 3 0 1 1 5 2c-1 1-2 1-2 3m0 3h.01'],
+      spava: ['Spava', 'M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10ZM18 3v5m-2.5-2.5h5'],
+      srecan: ['Srećan', 'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0ZM12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5']
+    }
+    const komande = {
+      napred: ['Napred', 'M12 20V4m-7 7 7-7 7 7'],
+      nazad: ['Nazad', 'M12 4v16m-7-7 7 7 7-7'],
+      levo: ['Levo', 'M20 12H4m7-7-7 7 7 7'],
+      desno: ['Desno', 'M4 12h16m-7-7 7 7-7 7'],
+      stop: ['Stop', 'M6 6h12v12H6Z']
+    }
+
+    function dugmad(id, skup, akcija) {
+      for (const [ime, [tekst, putanja]] of Object.entries(skup)) {
+        const dugme = document.createElement('button')
+        dugme.id = ime
+        const boja = ime === 'stop' ? 'currentColor' : 'none'
+        dugme.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="${boja}" d="${putanja}"/></svg>${tekst}`
+        dugme.onclick = () => akcija(ime)
+        nadji(id + ' .red').append(dugme)
+      }
+    }
+
+    function raspolozenje(ime, odmah = false) {
+      if (!Object.hasOwn(poze, ime)) ime = 'slusa'
+      robot.raspolozenje(ime, odmah)
+      for (const k of Object.keys(poze)) nadji('#' + k).setAttribute('aria-pressed', k === ime)
+    }
+
+    let istek
+    function pokreni(ime) {
+      robot.komanda(ime)
+      clearTimeout(istek)
+      nadji('.radi')?.classList.remove('radi')
+      const dugme = nadji('#' + ime)
+      dugme.classList.add('radi')
+      istek = setTimeout(() => dugme.classList.remove('radi'), ime === 'stop' ? 220 : 1000)
+    }
+
+    dugmad('#poze', poze, raspolozenje)
+    dugmad('#komande', komande, pokreni)
+    raspolozenje(new URLSearchParams(location.search).get('raspolozenje'), true)
+    nadji('#nivo').oninput = e => {
+      robot.napunjenost(e.target.valueAsNumber / 100)
+      nadji('output').value = e.target.value + '%'
+    }
+
+    const mikrofon = nadji('#mikrofon')
+    const Glas = window.SpeechRecognition || window.webkitSpeechRecognition
+    let slusanje, obavestenje
+
+    function poruka(tekst) {
+      nadji('#poruka').textContent = tekst
+      clearTimeout(obavestenje)
+      obavestenje = setTimeout(() => nadji('#poruka').textContent = '', 3500)
+    }
+
+    function stanje(ukljucen) {
+      mikrofon.setAttribute('aria-pressed', ukljucen)
+      nadji('#mikrofon span').textContent = ukljucen ? 'Isključi mikrofon' : 'Uključi mikrofon'
+    }
+
+    mikrofon.onclick = () => {
+      if (slusanje) return slusanje.abort()
+      if (!Glas) return poruka('Ovaj pregledač ne podržava glasovne komande. Koristi dugmad.')
+      slusanje = new Glas()
+      slusanje.lang = 'sr-RS'
+      slusanje.continuous = true
+      slusanje.onstart = () => {
+        stanje(true)
+        poruka('Reci „napred“, „nazad“, „levo“, „desno“ ili „stop“.')
+      }
+      slusanje.onend = () => {
+        slusanje = null
+        stanje(false)
+      }
+      slusanje.onerror = e => {
+        if (e.error !== 'aborted') poruka('Prepoznavanje glasa nije dostupno. Proveri dozvolu za mikrofon i vezu.')
+      }
+      slusanje.onresult = e => {
+        const reci = e.results[e.results.length - 1][0].transcript.toLowerCase().match(/[a-zа-я]+/gu) || []
+        const prevod = { напред: 'napred', назад: 'nazad', лево: 'levo', десно: 'desno', стоп: 'stop' }
+        const ime = reci.map(rec => prevod[rec] || rec).reverse().find(rec => Object.hasOwn(komande, rec))
+        if (ime) pokreni(ime)
+        else poruka('Nisam razumela komandu. Pokušaj ponovo.')
+      }
+      slusanje.start()
+    }
+
+    const pomak = new T.Vector3()
+    const polozaj = new T.Vector3()
+    let prethodno = performance.now()
+    prikaz.setAnimationLoop(sada => {
+      const dt = Math.max(0, Math.min(.1, (sada - prethodno) / 1000))
+      prethodno = sada
+      const smer = robot.objekat.rotation.y
+      robot.azuriraj(dt)
+      if (smer !== robot.objekat.rotation.y) kadar()
+      const p = robot.objekat.position
+      pomak.subVectors(p, polozaj).multiplyScalar(1 - Math.exp(-5.2 * dt))
+      polozaj.add(pomak)
+      orbita.target.add(pomak)
+      kamera.position.add(pomak)
+      orbita.update()
+      pod.position.copy(p)
+      oslonac.position.copy(p)
+      oslonac.rotation.y = robot.objekat.rotation.y
+      sunce.target.position.copy(p)
+      sunce.position.set(-2.2, 3.8, 2.4).add(p)
+      prikaz.render(scena, kamera)
+    })
+  </script>
+</body>
+</html>

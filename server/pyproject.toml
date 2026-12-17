@@ -1,0 +1,25 @@
+[project]
+name = "ashley-server"
+version = "0.1.0"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    "fastapi",
+    "uvicorn[standard]",
+    "torch",
+    "transformers",
+    "numpy",
+    "scipy",
+    "boto3",
+    "python-dotenv",
+]
+
+[dependency-groups]
+dev = ["pytest", "httpx"]
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true

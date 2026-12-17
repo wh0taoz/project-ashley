@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="sr-Latn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Ashley te ne čuje</title>
+<meta name="description" content="Ashley se izgubila. Vodi je kući svojim glasom.">
+<meta name="theme-color" content="#17494b">
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;700&display=block">
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden;background:#17494b;font-family:"Barlow Semi Condensed",sans-serif;color:#fff3dc}
+canvas{touch-action:none;position:fixed;opacity:0;transition:opacity .9s;inset:0;width:100%;height:100%;display:block}
+#ucitavanje{position:fixed;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;background:radial-gradient(circle at 50% 42%,#23686a,#17494b 55%,#0f3436);transition:opacity .55s .3s,visibility 0s .9s}
+.oko{position:relative;width:176px;height:176px;border-radius:50%;background:conic-gradient(from 20deg,#8a5f2c,#e7bd74,#a87436,#f2d08d,#8f6330,#d9aa5f,#8a5f2c);box-shadow:0 18px 40px rgba(6,24,25,.55),inset 0 0 0 3px #6d4920;transition:transform .8s cubic-bezier(.6,0,.9,.4)}
+.oko div{position:absolute;inset:19px;border-radius:50%;overflow:hidden;background:radial-gradient(circle at 36% 28%,#5c6a6c 0 5%,#1d2527 24%,#0b1011 70%);box-shadow:inset 0 0 0 4px #4d3316}
+.oko b{position:absolute;inset:32%;border-radius:50%;background:radial-gradient(circle,#fff0c4 8%,#ffbf5e 46%,#d9782c);box-shadow:0 0 22px #ffab4d}
+.oko i{position:absolute;inset:-2px;background:linear-gradient(#d9ccb2,#f3e8d1 82%,#8d7b60);transform:translateY(calc(var(--k,0)*-82% - 8%));transition:transform .6s cubic-bezier(.3,1.3,.5,1)}
+#ucitavanje p{font-weight:700;font-size:23px;transition:opacity .2s}
+.spremno #ucitavanje{opacity:0;visibility:hidden;pointer-events:none}
+.spremno .oko{transform:scale(7)}
+.spremno #ucitavanje p{opacity:0}
+.sloj{position:fixed;inset:0;pointer-events:none}
+.vinjeta{background:radial-gradient(ellipse at 50% 46%,transparent 52%,rgba(14,10,26,.5) 100%)}
+.dole{pointer-events:none;position:fixed;left:0;right:0;bottom:0;padding:0 22px calc(20px + env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center}
+.dugme{pointer-events:auto;font:700 21px/1 "Barlow Semi Condensed",sans-serif;color:#24110a;background:#ff9d5c;border:0;border-radius:8px;height:60px;width:min(340px,calc(100vw - 44px));box-shadow:inset 0 -5px 0 #d56f33,0 10px 30px rgba(14,8,26,.45)}
+.sitno{font-weight:500;font-size:15px;line-height:1.3;max-width:330px;text-shadow:0 1px 8px rgba(14,8,26,.85)}
+.spremno canvas{opacity:1}
+.dole>*{pointer-events:auto}
+.dole:has(#nastavi)::before{content:"";position:fixed;left:0;right:0;bottom:0;height:56%;z-index:-1;background:linear-gradient(transparent,rgba(10,26,28,.88) 52%)}
+.dugme:active{transform:translateY(3px);box-shadow:inset 0 -2px 0 #d56f33}
+.dugme:disabled{opacity:.6}
+.dugme:focus-visible,.veza:focus-visible{outline:3px solid #fff3dc;outline-offset:3px}
+.igra .dole{display:none}
+.hud{display:none}
+.igra .hud{display:block}
+.hud p,.hud button{position:fixed;text-shadow:0 2px 10px rgba(8,22,24,.8)}
+#poeni{top:calc(8px + env(safe-area-inset-top));left:18px;font-weight:700;font-size:34px;line-height:1;font-variant-numeric:tabular-nums}
+#niz{top:calc(43px + env(safe-area-inset-top));left:19px;font-weight:700;font-size:17px;color:#ffc56b}
+#kraj{top:calc(4px + env(safe-area-inset-top));right:12px;font-weight:500;font-size:15px}
+#poruka{left:0;right:0;bottom:calc(11.5% + env(safe-area-inset-bottom));text-align:center;font-weight:700;font-size:30px;opacity:0;transform:translateY(8px);transition:opacity .2s,transform .2s}
+#poruka.vidi{opacity:1;transform:none}
+#razumela{left:0;right:0;bottom:calc(8% + env(safe-area-inset-bottom));text-align:center;font-weight:500;font-size:16px;opacity:0}
+#glas{position:fixed;left:0;right:0;bottom:calc(14px + env(safe-area-inset-bottom));height:40px;display:flex;align-items:center;justify-content:center;gap:5px}
+#glas i{width:5px;height:4px;transition:height .07s;border-radius:3px;background:#fff3dc}
+.skok{animation:skok .38s cubic-bezier(.2,1.6,.4,1)}
+.mig{animation:mig 2s}
+@keyframes skok{0%{transform:scale(1.7);opacity:.3}100%{transform:none;opacity:1}}
+@keyframes mig{0%,100%{opacity:0}12%,75%{opacity:1}}
+@media (prefers-reduced-motion:reduce){.skok{animation:none}}
+.ogromno{font-weight:700;font-size:62px;line-height:1;font-variant-numeric:tabular-nums;text-shadow:0 2px 14px rgba(8,22,24,.8)}
+.vazno{font-weight:700;font-size:24px;text-shadow:0 1px 10px rgba(14,8,26,.9)}
+.veza{font:inherit;color:inherit;background:none;border:0;padding:10px 6px;text-decoration:underline;text-underline-offset:3px}
+#citac{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media (min-aspect-ratio:9/10){
+  .dole{left:6vw;right:auto;align-items:flex-start;text-align:left;padding:0 0 34px}
+}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.185.1/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.185.1/examples/jsm/"}}</script>
+</head>
+<body>
+<div class="sloj vinjeta"></div>
+<p id="citac" aria-live="polite"></p>
+<div class="hud"><p id="poeni">0</p><p id="niz"></p><button class="veza" id="kraj">Pauza</button><p id="poruka"></p><p id="razumela"></p><div id="glas"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+<main class="dole" id="dole"></main>
+<div id="ucitavanje"><div class="oko"><div><b></b><i></i></div></div><p>Ashley se budi</p></div>
+<script type="module" src="sajt.js"></script>
+</body>
+</html>

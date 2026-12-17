@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+.DS_Store
+.env
+server/podaci/
+models/*
+!models/.gitkeep
+infra/.terraform/
+infra/backend.hcl
+infra/terraform.tfvars
+*.tfstate*

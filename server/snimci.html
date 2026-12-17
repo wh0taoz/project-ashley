@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="sr-Latn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Ashley snimci</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;700&display=swap">
+<style>
+:root{--papir:#f4efe4;--kartica:#fffdf8;--tekst:#1d2a2b;--tise:#5c6a6a;--linija:#ddd5c4;--provereno:#0f8f6a;--rucno:#3a5fc0;--sumnjivo:#d07a12;--baceno:#b9b2a3;--ceka:#8aa0a6}
+*{box-sizing:border-box;margin:0}
+body{font:500 16px/1.4 "Barlow Semi Condensed",sans-serif;background:var(--papir);color:var(--tekst);padding:28px clamp(16px,4vw,48px) 60px}
+h1{font-size:30px;line-height:1.1}
+h2{font-size:19px;margin-bottom:14px}
+header{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:24px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:32px;align-items:start}
+.brojke{display:flex;flex-wrap:wrap;gap:8px 44px;margin-bottom:28px}
+.brojke b{display:block;font-size:36px;line-height:1.1;font-variant-numeric:tabular-nums}
+.brojke span,.tise{color:var(--tise)}
+.kutija{background:var(--kartica);border:1px solid var(--linija);border-radius:8px;padding:18px 20px;margin-bottom:24px}
+.red{display:grid;grid-template-columns:84px minmax(0,1fr) 52px;gap:12px;align-items:center;height:32px}
+.red strong{text-align:right;font-variant-numeric:tabular-nums}
+.traka{display:flex;gap:2px;height:16px}
+.traka i{display:block;min-width:2px}
+.traka i:last-child{border-radius:0 4px 4px 0}
+.legenda{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:12px;color:var(--tise)}
+.tacka{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px}
+.filteri{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px}
+select,button,a.dugme{font:inherit;color:inherit;background:var(--kartica);border:1px solid #bdb39d;border-radius:6px;height:38px;padding:0 12px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
+button:hover,a.dugme:hover{border-color:var(--tekst)}
+:focus-visible{outline:3px solid var(--provereno);outline-offset:2px}
+.glavno{background:#17494b!important;color:#fff3dc!important;border-color:#17494b!important}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;font-weight:500;color:var(--tise);padding:8px 10px;border-bottom:1px solid var(--linija)}
+td{padding:6px 10px;border-bottom:1px solid var(--linija);white-space:nowrap}
+tr.sada td{background:#e6f0ec}
+td button,td select{height:32px;padding:0 10px}
+td.desno{text-align:right;font-variant-numeric:tabular-nums}
+.omot{overflow-x:auto}
+#vise{margin-top:16px}
+.osoba{width:100%;height:auto;display:grid;grid-template-columns:1fr auto;gap:0 10px;padding:9px 10px;background:none;border:0;border-bottom:1px solid var(--linija);border-radius:0;text-align:left}
+.osoba.bira{background:#e6f0ec}
+#prazno{padding:40px 0;text-align:center;color:var(--tise)}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Ashley snimci</h1>
+  <div class="filteri"><a class="dugme" href="/api/tim/labele.csv">Preuzmi labele</a><button id="izlaz">Izađi</button></div>
+</header>
+<section class="brojke" id="brojke"></section>
+<main>
+  <div>
+    <div class="kutija">
+      <h2>Koliko imamo po komandi</h2>
+      <div id="komande"></div>
+      <div class="legenda" id="legenda"></div>
+      <p class="tise" style="margin-top:12px">Način govora: <span id="nacini"></span></p>
+    </div>
+    <div class="kutija">
+      <h2>Snimci</h2>
+      <div class="filteri" id="filteri"></div>
+      <div class="omot"><table><thead><tr><th></th><th>Reč</th><th>Whisper čuje</th><th>Stanje</th><th>Način</th><th>Trajanje</th><th>Ispravi</th></tr></thead><tbody id="spisak"></tbody></table></div>
+      <p id="prazno" hidden>Još nema snimaka za ovaj izbor.</p>
+      <button id="vise" hidden>Učitaj još</button>
+    </div>
+  </div>
+  <div class="kutija">
+    <h2>Ljudi</h2>
+    <div id="ljudi"></div>
+  </div>
+</main>
+<audio id="zvuk"></audio>
+<script type="module">
+const KOMANDE = ['napred', 'nazad', 'levo', 'desno', 'stop']
+const STANJA = { provereno: 'provereno', 'ručno': 'rucno', sumnjivo: 'sumnjivo', 'čeka': 'ceka', baceno: 'baceno' }
+const DRUGE = ['kuća', 'voda', 'sutra', 'plavo', 'prozor', 'hleb', 'mačka', 'telefon', 'dobro', 'ponedeljak', 'lepo', 'leto', 'tesno', 'deset', 'stub', 'zapad', 'napravi', 'nared', 'stefan', 'larper']
+const NACINI = ['normalno', 'brzo', 'dugo', 'kratko', 'tiho', 'glasno']
+const nadji = id => document.getElementById(id)
+nadji('izlaz').onclick = () => fetch('/api/tim/izlaz', { method: 'POST' }).then(() => location.reload())
+const izbor = { rec: '', stanje: '', nacin: '', osoba: '' }
+let strana = 0, reci = [], ukupno = 0
+
+const uzmi = async (adresa, opcije) => {
+  const o = await fetch(adresa, opcije)
+  if (o.status === 401) location.reload()
+  if (!o.ok) throw new Error(o.status)
+  return o.json()
+}
+const boja = s => `var(--${STANJA[s]})`
+const broj = n => n.toLocaleString('sr-Latn-RS')
+const datum = s => new Date(s).toLocaleString('sr-Latn-RS', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })
+
+function element(ime, svojstva = {}, ...deca) {
+  const e = Object.assign(document.createElement(ime), svojstva)
+  e.append(...deca)
+  return e
+}
+
+async function pregled() {
+  const p = await uzmi('/api/tim/pregled')
+  const dobro = (p.stanja.provereno ?? 0) + (p.stanja['ručno'] ?? 0)
+  nadji('brojke').replaceChildren(...[[p.osobe.length, 'ljudi'], [p.ukupno, 'reči'], [dobro, 'spremno za trening'], [p.stanja.sumnjivo ?? 0, 'čeka preslušavanje'], [p.minuta, 'minuta govora']].map(([n, t]) => element('div', {}, element('b', { textContent: broj(n) }), element('span', { textContent: t }))))
+  const zbir = k => Object.values(p.po_reci[k]).reduce((a, b) => a + b, 0)
+  const grupe = Object.keys(p.po_reci)
+  const najvise = Math.max(1, ...grupe.map(zbir))
+  nadji('komande').replaceChildren(...grupe.map(k => {
+    const traka = element('div', { className: 'traka' })
+    traka.style.width = (zbir(k) / najvise) * 100 + '%'
+    for (const s in STANJA) {
+      const n = p.po_reci[k][s]
+      if (!n) continue
+      const deo = element('i', { title: `${k}, ${s}: ${broj(n)}` })
+      deo.style.cssText = `flex:${n};background:${boja(s)}`
+      traka.append(deo)
+    }
+    return element('div', { className: 'red' }, element('span', { textContent: k }), element('div', {}, traka), element('strong', { textContent: broj(zbir(k)) }))
+  }))
+  nadji('legenda').replaceChildren(...Object.keys(STANJA).map(s => {
+    const t = element('i', { className: 'tacka' })
+    t.style.background = boja(s)
+    return element('span', {}, t, `${s} ${broj(p.stanja[s] ?? 0)}`)
+  }))
+  nadji('nacini').textContent = NACINI.map(n => `${n} ${broj(p.nacini[n])}`).join(', ')
+  nadji('ljudi').replaceChildren(...p.osobe.map(o => element('button', {
+    className: 'osoba' + (izbor.osoba === o.id ? ' bira' : ''),
+    onclick() {
+      izbor.osoba = izbor.osoba === o.id ? '' : o.id
+      osvezi()
+    },
+  }, element('b', { textContent: o.id.slice(0, 6) }), element('span', { textContent: `${broj(o.reci)} reči` }), element('span', { className: 'tise', textContent: `${o.uredjaj}, ${datum(o.pristanak)}` }), element('span', { className: 'tise', textContent: `${broj(o.sumnjivo)} sumnjivo` }))))
+}
+
+function filter(ime, naslov, vrednosti) {
+  const s = element('select', { ariaLabel: naslov, onchange() { izbor[ime] = s.value; spisak() } }, new Option(naslov, ''), ...Object.entries(vrednosti).map(([v, t]) => new Option(t, v)))
+  return s
+}
+
+async function pusti(r, red) {
+  document.querySelector('tr.sada')?.classList.remove('sada')
+  red.classList.add('sada')
+  nadji('zvuk').src = '/api/tim/zvuk?' + new URLSearchParams({ osoba: r.osoba, fajl: r.fajl })
+  await nadji('zvuk').play().catch(() => {})
+}
+
+function napraviRed(r) {
+  const t = element('i', { className: 'tacka' })
+  t.style.background = boja(r.stanje)
+  const presuda = element('select', { ariaLabel: 'Ispravi reč' }, new Option('Šta se čuje?', ''), ...[...KOMANDE, ...DRUGE].map(k => new Option(k, k)), new Option('baci snimak', 'baci'))
+  const red = element('tr', {},
+    element('td', {}, element('button', { textContent: 'Pusti', onclick: () => pusti(r, red) })),
+    element('td', {}, element('b', { textContent: r.rec })),
+    element('td', { textContent: r.prepoznato ?? 'ništa jasno' }),
+    element('td', {}, t, r.stanje),
+    element('td', { textContent: r.nacin }),
+    element('td', { className: 'desno', textContent: (r.do - r.od).toFixed(2).replace('.', ',') + ' s' }),
+    element('td', {}, presuda))
+  presuda.onchange = async () => {
+    const nova = await uzmi('/api/tim/presuda?' + new URLSearchParams({ osoba: r.osoba, fajl: r.fajl, rec: presuda.value }), { method: 'POST' })
+    red.replaceWith(napraviRed({ ...r, ...nova }))
+    pregled()
+  }
+  return red
+}
+
+async function spisak(dodaj = false) {
+  strana = dodaj ? strana + 1 : 0
+  const o = await uzmi('/api/tim/reci?' + new URLSearchParams({ ...izbor, strana }))
+  reci = dodaj ? [...reci, ...o.reci] : o.reci
+  ukupno = o.ukupno
+  if (!dodaj) nadji('spisak').replaceChildren()
+  nadji('spisak').append(...o.reci.map(napraviRed))
+  nadji('prazno').hidden = ukupno > 0
+  nadji('vise').hidden = reci.length >= ukupno
+}
+
+const osvezi = () => Promise.all([pregled(), spisak()])
+nadji('vise').onclick = () => spisak(true)
+nadji('filteri').append(
+  filter('stanje', 'Sva stanja', Object.fromEntries(Object.keys(STANJA).map(s => [s, s]))),
+  filter('rec', 'Sve reči', { ...Object.fromEntries(KOMANDE.map(k => [k, k])), druge: 'druge reči' }),
+  filter('nacin', 'Svi načini', Object.fromEntries(NACINI.map(n => [n, n]))))
+osvezi()
+</script>
+</body>
+</html>

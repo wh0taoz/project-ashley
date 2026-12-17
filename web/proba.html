@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="sr-Latn">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>Ashley · Proba ritma</title>
+    <link rel="icon" href="data:," />
+    <style>
+      @font-face {
+        font-family: 'Barlow Semi Condensed';
+        font-weight: 700;
+        src: local('Barlow Semi Condensed Bold'), local('BarlowSemiCondensed-Bold');
+      }
+      * {
+        margin: 0;
+      }
+      html,
+      body {
+        overflow: hidden;
+        background: #092f30;
+        height: 100%;
+      }
+      canvas {
+        display: block;
+      }
+      body:after {
+        position: fixed;
+        content: '';
+        inset: 0;
+        pointer-events: none;
+        background: radial-gradient(ellipse at 50% 46%, transparent 57%, rgba(9, 14, 21, 0.43) 105%);
+      }
+    </style>
+    <template id="lokalno">
+      <script type="importmap">
+        { "imports": { "three": "../../tri/node_modules/three/build/three.module.js", "three/addons/": "../../tri/node_modules/three/examples/jsm/" } }
+      </script>
+    </template>
+    <script>
+      const spremno = (async () => {
+        const mapa = document.createElement('script')
+        mapa.type = 'importmap'
+        mapa.textContent = document.querySelector('#lokalno').content.querySelector('script').textContent
+        const put = JSON.parse(mapa.textContent).imports.three
+        const lokalno = await fetch(put, { method: 'HEAD' }).catch(() => null)
+        if (!lokalno?.ok || !/javascript/i.test(lokalno.headers.get('content-type'))) {
+          const html = await (await fetch('./index.html')).text()
+          mapa.textContent = new DOMParser().parseFromString(html, 'text/html').querySelector('script[type="importmap"]').textContent
+        }
+        document.head.append(mapa)
+      })()
+    </script>
+  </head>
+  <body>
+    <script type="module">
+      await spremno
+      const { napraviScenu } = await import('./scena.js')
+      const { DELOVI, napraviRunde } = await import('./runde.js')
+      const { slucajno } = await import('./teksture.js')
+      const p = new URLSearchParams(location.search)
+      const miruje = p.has('b') || p.has('kraj') || p.has('pocetak')
+      const deo = Math.max(0, Math.min(4, parseInt(p.get('deo')) || 0))
+      const scena = await napraviScenu(document.body, async () => {})
+      function primer() {
+        const prethodno = Math.random
+        try {
+          Math.random = slucajno(3)
+          return napraviRunde()
+        } finally {
+          Math.random = prethodno
+        }
+      }
+      const runde = miruje ? primer() : napraviRunde()
+      let broj = runde.findIndex(r => r.deo === deo) + Math.max(0, Math.min(DELOVI[deo].tempo.length - 1, parseInt(p.get('runda')) || 0))
+      let vreme = 0,
+        t0 = 0,
+        red = 0,
+        niz = 0,
+        najava = false
+      const sat = () => vreme
+      const ocene = []
+      function pocni(i) {
+        const r = runde[i]
+        scena.runda({ ...r, t0, sat, napredak: i / runde.length })
+        red = ocene.length = 0
+        r.ploce.forEach(({ pocetak, nacin }, j) => {
+          if ((i + j * 3) % 19 === 18) ocene.push([pocetak + 0.43, j, 'nista'])
+          else {
+            ocene.push([pocetak + 0.13, j, 'dobro'])
+            if (j % 4 !== 3) ocene.push([pocetak + (nacin === 'tiho' ? 1.02 : nacin === 'dugo' ? 1.27 : 0.27), j, 'odlicno'])
+          }
+        })
+        ocene.sort((a, b) => a[0] - b[0])
+      }
+      function izvedi(i, b) {
+        const r = runde[i],
+          sad = vreme
+        while (red < ocene.length && b >= ocene[red][0]) {
+          const [kad, j, ocena] = ocene[red++]
+          if (ocena === 'dobro') niz++
+          if (ocena === 'nista') niz = 0
+          vreme = t0 + kad * r.takt
+          scena.pogodak(j, ocena)
+        }
+        vreme = sad
+        scena.niz(p.has('niz') ? Number(p.get('niz')) : niz)
+        const ploca = r.ploce.find(q => b >= q.pocetak && b < q.pocetak + q.duzina)
+        if (!ploca) return scena.glas(0)
+        const f = (b - ploca.pocetak) / ploca.duzina
+        const n = ploca.nacin
+        const snaga = n === 'tiho' ? 0.14 : n === 'glasno' ? 1 : 0.76
+        const kraj = n === 'dugo' ? 0.98 : n === 'kratko' ? 0.41 : 0.79
+        scena.glas(snaga * Math.min(1, 10 * f) * Math.max(0, Math.min(1, (kraj - f) * 5)))
+      }
+      if (miruje) {
+        if (p.has('pocetak')) {
+          const trenutak = performance.now()
+          performance.now = () => trenutak
+          scena.pocetak()
+        } else if (p.has('kraj')) {
+          scena.deo(4, true)
+          for (let j = 0; j < runde.length; j++) {
+            pocni(j)
+            vreme = t0 + 8.5 * runde[j].takt
+            izvedi(j, 8.5)
+            if (j + 1 < runde.length) t0 = vreme + 8 * runde[j + 1].takt
+          }
+          scena.kraj()
+          vreme += p.has('b') ? Number(p.get('b')) * runde.at(-1).takt : 5.4
+        } else {
+          const b = Number(p.get('b'))
+          scena.deo(deo, true)
+          if (b >= -8 && b < -4) {
+            const pre = Math.max(0, broj - 1)
+            t0 = -8 * runde[broj].takt - 8.5 * runde[pre].takt
+            pocni(pre)
+            t0 = 0
+          }
+          pocni(broj)
+          vreme = b * runde[broj].takt
+          izvedi(broj, b)
+        }
+      } else {
+        const start = performance.now()
+        t0 = 8 * runde[broj].takt
+        scena.deo(deo, true)
+        pocni(broj)
+        scena.svakogKadra(() => {
+          vreme = (performance.now() - start) * 0.001
+          while (broj < runde.length) {
+            const r = runde[broj]
+            if (najava) {
+              if (vreme < t0) return
+              scena.pise([])
+              scena.najava(false)
+              najava = false
+              t0 += 8 * r.takt
+              pocni(broj)
+            }
+            const b = (vreme - t0) / r.takt
+            izvedi(broj, b)
+            if (b < 8.5) return
+            t0 += 8.5 * r.takt
+            if (++broj === runde.length) return scena.kraj()
+            const nova = runde[broj]
+            t0 += 8 * nova.takt
+            if (nova.prva) {
+              najava = true
+              scena.deo(nova.deo, false)
+              scena.najava(true)
+              scena.pise(DELOVI[nova.deo].natpis)
+            } else pocni(broj)
+          }
+        })
+      }
+      requestAnimationFrame(() => requestAnimationFrame(() => (document.body.dataset.spremno = '1')))
+    </script>
+  </body>
+</html>

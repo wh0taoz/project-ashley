@@ -1,0 +1,6 @@
+bucket       = "bucket-za-terraform-stanje"
+key          = "ashley/terraform.tfstate"
+region       = "eu-central-1"
+profile      = "profil"
+encrypt      = true
+use_lockfile = true
