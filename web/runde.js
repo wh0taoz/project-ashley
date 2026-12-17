@@ -8,7 +8,7 @@ export const DELOVI = [
   { ime: 'Brže', natpis: ['SAD', 'MALO', 'BRŽE'], tempo: [94, 100, 106, 112], nacini: ['brzo'] },
   { ime: 'Dugo i kratko', natpis: ['DUUUGO', 'PA', 'KRATKO'], poruka: 'Duga pločica, duga reč', tempo: [82, 84, 86, 88], duzine: [[2, 1, 1, 1, 2, 1], [1, 1, 2, 2, 1, 1], [2, 2, 1, 1, 2], [1, 2, 1, 2, 2]] },
   { ime: 'Tiho i glasno', natpis: ['TIHO', 'PA', 'GLASNO'], poruka: 'Mala slova tiho, velika glasno', tempo: [78, 82, 86], nacini: ['tiho', 'glasno'] },
-  { ime: 'Druge reči', natpis: ['ZBUNI JE', 'DRUGIM', 'REČIMA'], poruka: 'Ove samo pročitaj, polako', tempo: [82, 84, 86, 88], druge: 4, duzine: Array(4).fill([2, 2, 2, 2]) },
+  { ime: 'Druge reči', natpis: ['PROČITAJ', 'I OVE', 'REČI'], poruka: 'Reci tačno ono što piše', tempo: [82, 84, 86, 88], druge: 4, duzine: Array(4).fill([2, 2, 2, 2]) },
 ]
 
 const promesaj = niz => niz.map(x => [Math.random(), x]).sort((a, b) => a[0] - b[0]).map(x => x[1])

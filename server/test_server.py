@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 import server
 from baza import Baza, osoba_iz
-from secenje import iseci
+from secenje import iseci, po_plocicama
 from skladiste import S3, Folder
 from whisper_sr import najbolja
 
@@ -20,8 +20,8 @@ NACIN = "normalno,brzo,dugo,kratko,tiho,glasno,normalno,normalno"
 class LazniWhisper:
     model = True
 
-    def oceni(self, zvuk, ucestanost, reci):
-        return {**dict.fromkeys(reci, -15), "levo": -2}
+    def oceni(self, zvukovi, reci):
+        return np.array([[-2 if rec == "levo" else -15 for rec in reci]] * len(zvukovi))
 
 
 class LazniS3:
@@ -88,11 +88,58 @@ def posalji(k, kod, telo=None, **izmene):
     return k.post("/api/runda", params=opis, content=telo or wav(zvuk()))
 
 
+VREMENA = [0.4 + i * 0.6 for i in range(9)]
+
+
+def secenje(reci, kasni=0.1, rupe=()):
+    x = zvuk(kasni=kasni)
+    for i in rupe:
+        x[int(16000 * (0.4 + i * 0.6)):int(16000 * (1 + i * 0.6))] *= 0.001
+    izgovoreno = {i: rec for i, rec in enumerate([r for r in reci if r])}
+    tonovi = [i for i in range(8) if i not in rupe]
+
+    def oceni(mesta):
+        ocene = np.full((len(mesta), 8, 2), -15.0)
+        for q, (od, dokle) in enumerate(mesta):
+            for n, i in enumerate(tonovi):
+                a = 0.4 + i * 0.6 + kasni
+                if od <= a and a + 0.3 <= dokle < a + 0.6:
+                    for k, trazena in enumerate(reci_na_plocicama):
+                        ocene[q, k, 0 if izgovoreno[n] == trazena else 1] = -1
+        return ocene
+
+    return iseci(x, 16000, VREMENA, 0.6, oceni)
+
+
+reci_na_plocicama = ["levo", "desno", "napred", "nazad", "stop", "levo", "desno", "napred"]
+
+
 def test_secenje():
-    for i, (od, dokle) in enumerate(iseci(zvuk(), 16000, [0.4 + i * 0.6 for i in range(9)], 0.6)):
+    for i, (od, dokle, nadjena, presecena) in enumerate(secenje(reci_na_plocicama)):
         pocetak = 0.5 + i * 0.6
+        assert nadjena and not presecena
         assert pocetak - 0.2 < od <= pocetak + 0.02
         assert pocetak + 0.28 <= dokle < pocetak + 0.45
+
+
+def test_preskocena_rec_ne_pomera_ostale():
+    reci = list(reci_na_plocicama)
+    reci[2] = None
+    delovi = secenje(reci, rupe=[2])
+    assert [d[2] for d in delovi] == [True, True, False, True, True, True, True, True]
+    for i in (0, 1, 3, 4, 5, 6, 7):
+        assert delovi[i][0] <= 0.5 + i * 0.6 <= delovi[i][1]
+
+
+def test_ko_kasni_ne_gubi_reci():
+    delovi = secenje(reci_na_plocicama, kasni=0.5)
+    assert [d[2] for d in delovi] == [True] * 8
+
+
+def test_po_plocicama():
+    delovi = po_plocicama(VREMENA, 5.5)
+    assert len(delovi) == 8 and all(od < dokle <= 5.5 for od, dokle in delovi)
+    assert all(b[0] >= a[0] for a, b in zip(delovi, delovi[1:]))
 
 
 def test_ceo_put(klijent, skladiste):
@@ -102,7 +149,7 @@ def test_ceo_put(klijent, skladiste):
     assert len(skladiste.spisak(".wav")) == 9
     reci = Baza(skladiste).osobe[osoba_iz(kod)]["reci"]
     assert [r["rec"] for r in reci] == RECI.split(",")
-    assert [r["stanje"] for r in reci[:2]] == ["provereno", "sumnjivo"]
+    assert [r["stanje"] for r in reci[:2]] == ["provereno", "preskočeno"]
     assert [r["nacin"] for r in reci] == NACIN.split(",")
     assert klijent.get("/api/osoba", params={"kod": kod}).json() == {"reci": 8}
     assert klijent.delete("/api/osoba", params={"kod": kod}).status_code == 200
@@ -113,18 +160,18 @@ def test_ceo_put(klijent, skladiste):
 
 def test_spor_whisper(klijent, skladiste, monkeypatch):
     kod = nova(klijent)
-    pusti = threading.Event()
+    pusti, oceni = threading.Event(), LazniWhisper.oceni
     monkeypatch.setattr(server, "CEKAJ", 0.1)
-    monkeypatch.setattr(LazniWhisper, "oceni", lambda self, zvuk, ucestanost, reci: pusti.wait(5) and {**dict.fromkeys(reci, -15), "levo": -2})
+    monkeypatch.setattr(LazniWhisper, "oceni", lambda self, zvukovi, reci: pusti.wait(5) and oceni(self, zvukovi, reci))
     assert posalji(klijent, kod).json() == {"razumela": None}
     assert {r["stanje"] for r in Baza(skladiste).osobe[osoba_iz(kod)]["reci"]} == {"čeka"}
     pusti.set()
     server.red.submit(int).result()
-    assert Counter(r["stanje"] for r in Baza(skladiste).osobe[osoba_iz(kod)]["reci"]) == {"provereno": 2, "sumnjivo": 6}
+    assert Counter(r["stanje"] for r in Baza(skladiste).osobe[osoba_iz(kod)]["reci"]) == {"provereno": 2, "preskočeno": 6}
 
 
 def test_nastavlja_posle_gasenja(skladiste, monkeypatch, request):
-    monkeypatch.setattr(server, "proveri", lambda osoba, reci: None)
+    monkeypatch.setattr(server, "proveri", lambda osoba, runda: None)
     k = request.getfixturevalue("klijent")
     kod = nova(k)
     posalji(k, kod)
@@ -132,8 +179,8 @@ def test_nastavlja_posle_gasenja(skladiste, monkeypatch, request):
     monkeypatch.setattr(server, "napravi", lambda: skladiste)
     monkeypatch.setattr(server, "Whisper", LazniWhisper)
     with TestClient(server.app):
-        server.red.submit(int).result()
-    assert Counter(r["stanje"] for r in Baza(skladiste).osobe[osoba_iz(kod)]["reci"]) == {"provereno": 2, "sumnjivo": 6}
+        server.stare.submit(int).result()
+    assert Counter(r["stanje"] for r in Baza(skladiste).osobe[osoba_iz(kod)]["reci"]) == {"provereno": 2, "preskočeno": 6}
 
 
 def test_previse_novih(klijent, monkeypatch):
@@ -180,16 +227,16 @@ def test_tabla(klijent):
     posalji(klijent, kod)
     osoba = osoba_iz(kod)
     p = klijent.get("/api/tim/pregled").json()
-    assert (p["ukupno"], p["stanja"]) == (8, {"provereno": 2, "sumnjivo": 6})
+    assert (p["ukupno"], p["stanja"]) == (8, {"provereno": 2, "preskočeno": 6})
     assert len(klijent.get("/api/tim/reci?rec=druge").json()["reci"]) == 1
-    sumnjive = klijent.get("/api/tim/reci?stanje=sumnjivo&rec=stop").json()["reci"]
-    assert len(sumnjive) == 1
-    opis = {"osoba": osoba, "fajl": sumnjive[0]["fajl"]}
+    preskocene = klijent.get("/api/tim/reci?stanje=preskočeno&rec=stop").json()["reci"]
+    assert len(preskocene) == 1
+    opis = {"osoba": osoba, "fajl": preskocene[0]["fajl"]}
     assert klijent.get("/api/tim/zvuk", params=opis).content[:4] == b"RIFF"
     assert klijent.get("/api/tim/zvuk", params={"osoba": osoba, "fajl": "labele.json"}).status_code == 404
     assert klijent.post("/api/tim/presuda", params={**opis, "rec": "nazad"}).json()["stanje"] == "ručno"
     klijent.post("/api/tim/presuda", params={**opis, "rec": "baci"})
-    assert len(klijent.get("/api/tim/labele.csv").text.strip().splitlines()) == 8
+    assert len(klijent.get("/api/tim/labele.csv").text.strip().splitlines()) == 3
 
 
 def test_najbolja():

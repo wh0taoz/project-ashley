@@ -5,6 +5,11 @@ const PAD = 8.5
 const NAJAVA = 8
 const VOZNJA = 4
 const ODBROJ = 4
+const RANIJE = 0.5
+const TISINA = 0.1
+const PRE = 0.95
+
+const NE_CUJE = 'Ne razumem te. Priđi bliže i čitaj glasnije'
 
 export class Dosta extends Error {}
 
@@ -12,7 +17,7 @@ export function napraviRitam({ scena, mikrofon, muzika, posalji, stanje, sacuvaj
   const { zvuk } = mikrofon
   const runde = napraviRunde()
   const slanja = []
-  let kasni = 0, cekaci = [], tekuca = null, dosta = false, nivo = 0, tihi = []
+  let kasni = 0, cekaci = [], tekuca = null, dosta = false, nivo = 0, tihi = [], tisina = 1, meta = 0, neCuje = false
   let prag = 0.006
 
   const sat = () => zvuk.currentTime - kasni
@@ -67,8 +72,16 @@ export function napraviRitam({ scena, mikrofon, muzika, posalji, stanje, sacuvaj
       const pod = [...tihi].sort((x, y) => x - y)[Math.floor(tihi.length * 0.12)]
       prag = Math.max(0.004, pod * 2.4)
     }
-    if (b < -0.12 || blok.nivo < prag) return
-    const i = r.ploce.findLastIndex(p => b >= p.pocetak - 0.12)
+    if (blok.nivo < prag) {
+      tisina += blok.traje
+      return
+    }
+    const na = ranije => r.ploce.findLastIndex(p => b >= p.pocetak - ranije)
+    const sad = na(0.12)
+    if (tisina >= TISINA) meta = r.ocene[sad] || sad < 0 ? na(RANIJE) : sad
+    tisina = 0
+    const i = Math.max(meta, sad)
+    if (i < 0) return
     const { nacin } = r.ploce[i]
     if (blok.nivo > prag * 2 && nacin !== 'tiho' && nacin !== 'glasno') stanje.glas += (blok.nivo - stanje.glas) * 0.02
     if (r.ocene[i] === 'odlicno' || r.ocene[i] === 'nista') return
@@ -95,17 +108,23 @@ export function napraviRitam({ scena, mikrofon, muzika, posalji, stanje, sacuvaj
     spremni.forEach(c => c.gotovo())
   })
 
+  function upozori() {
+    neCuje = true
+    if (tekuca && sat() < tekuca.t0 - 1.5 * tekuca.takt) prikaz.poruka(NE_CUJE)
+  }
+
   async function snimi(r) {
-    const od = r.t0 - 0.7 * r.takt + kasni + ULAZ, dokle = r.t0 + (PAD - 0.05) * r.takt + kasni + ULAZ
+    const od = r.t0 - PRE * r.takt + kasni + ULAZ, dokle = r.t0 + (PAD - 0.05) * r.takt + kasni + ULAZ
     const s = await mikrofon.uzmi(od, dokle)
     if (!s) return
     const glasni = r.ocene.filter(o => o !== 'nista').length
-    if (!glasni) return
+    if (!glasni) return upozori()
     const o = await posalji(s.wav, {
       rec: r.ploce.map(p => p.rec), nacin: r.ploce.map(p => p.nacin), pocetak: r.ploce.map(p => p.pocetak), deo: r.deo, broj: r.broj,
       takt: r.takt.toFixed(4), prvi: (r.t0 + kasni + ULAZ - s.pocetak).toFixed(4),
     })
     if (!o || o.razumela === null) return
+    if (!o.razumela) upozori()
     stanje.razumela += o.razumela
     stanje.poslato += r.ploce.length
     prikaz.razumela(o.razumela, r.ploce.length)
@@ -136,7 +155,10 @@ export function napraviRitam({ scena, mikrofon, muzika, posalji, stanje, sacuvaj
       prikaz.deo('')
     } else if (!r.voznja) scena.deo(r.deo, true)
     scena.runda({ ploce: r.ploce, t0: r.t0, takt: r.takt, sat, voznja: r.voznja, napredak: r.broj / runde.length })
-    prikaz.poruka(r.poruka)
+    prikaz.poruka(neCuje ? NE_CUJE : r.poruka)
+    neCuje = false
+    tisina = 1
+    meta = -1
     tekuca = r
     await doTrenutka(r.t0 - 0.6 * r.takt)
     prikaz.poruka('')

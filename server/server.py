@@ -23,7 +23,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from baza import Baza, osoba_iz
-from secenje import iseci
+from secenje import iseci, po_plocicama
 from skladiste import napravi
 from whisper_sr import Whisper, najbolja
 
@@ -36,12 +36,15 @@ SLOVA = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 NAJVISE_BAJTOVA = 2_000_000
 NAJVISE_RUNDI = 200
 NAJVISE_NOVIH = 1000
-CEKAJ = 6
+CEKAJ = 10
+UCESTANOST = 16000
+SECENJE = 2
 OVDE = Path(__file__).parent
 load_dotenv(OVDE.parent / ".env")
 
 sve = {}
-red = ThreadPoolExecutor(1)
+red, stare = ThreadPoolExecutor(1), ThreadPoolExecutor(1)
+uzivo = set()
 novi = defaultdict(deque)
 
 
@@ -49,11 +52,11 @@ novi = defaultdict(deque)
 async def zivot(app):
     sve["baza"] = Baza(napravi())
     sve["whisper"] = Whisper()
-    for osoba in sve["baza"].osobe.values():
-        reci = [r for r in osoba["reci"] if r["stanje"] == "čeka"]
-        if reci:
-            red.submit(proveri, osoba, reci)
+    ceka = [(o, r) for o in sve["baza"].osobe.values() for r in o["runde"] if r.get("secenje") != SECENJE]
+    poslovi = [stare.submit(proveri_staru, *c) for c in ceka]
     yield
+    for posao in poslovi:
+        posao.cancel()
 
 
 app = FastAPI(lifespan=zivot, docs_url=None, redoc_url=None, openapi_url=None)
@@ -84,28 +87,39 @@ def tim(zahtev: Request):
         raise HTTPException(401, "Prijavi se")
 
 
-def procitaj(bajtovi, najkrace=1):
+def procitaj(bajtovi):
     try:
         with wave.open(io.BytesIO(bajtovi)) as w:
-            if w.getnchannels() != 1 or w.getsampwidth() != 2 or not 8000 <= w.getframerate() <= 48000:
-                raise HTTPException(400, "Treba mono WAV, 16 bita")
+            if (w.getnchannels(), w.getsampwidth(), w.getframerate()) != (1, 2, UCESTANOST):
+                raise HTTPException(400, "Treba mono WAV, 16 bita, 16 kHz")
             zvuk = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16)
-            ucestanost = w.getframerate()
     except (wave.Error, EOFError, ValueError):
         raise HTTPException(400, "Ovo nije WAV")
-    if not najkrace <= len(zvuk) / ucestanost <= 14:
+    if not 1 <= len(zvuk) / UCESTANOST <= 14:
         raise HTTPException(400, "Snimak je prekratak ili predugačak")
-    return zvuk, ucestanost
+    return zvuk
 
 
-def u_wav(zvuk, ucestanost):
+def u_wav(zvuk):
     f = io.BytesIO()
     with wave.open(f, "wb") as w:
         w.setnchannels(1)
         w.setsampwidth(2)
-        w.setframerate(ucestanost)
+        w.setframerate(UCESTANOST)
         w.writeframes(zvuk.tobytes())
     return f.getvalue()
+
+
+def isecak(zvuk, od, dokle):
+    return zvuk[int(od * UCESTANOST):int(dokle * UCESTANOST)]
+
+
+def vremena_plocica(runda):
+    return [runda["prvi"] + p * runda["takt"] for p in [*runda["pocetci"], TAKTOVA]]
+
+
+def reci_runde(osoba, runda):
+    return [r for r in osoba["reci"] if r["fajl"].startswith(f"reci/{runda['redni']:03d}_")]
 
 
 async def telo(zahtev):
@@ -119,16 +133,15 @@ async def telo(zahtev):
 
 def sacuvaj_rundu(osoba, bajtovi, reci, nacini, pocetci, opis):
     baza = sve["baza"]
-    zvuk, ucestanost = procitaj(bajtovi)
-    vremena = [opis["prvi"] + p * opis["takt"] for p in [*pocetci, TAKTOVA]]
-    delovi = iseci(zvuk / 32768, ucestanost, vremena, opis["takt"])
+    zvuk = procitaj(bajtovi)
     with baza.brava:
         redni = osoba["sledeca"] = osoba.get("sledeca", 0) + 1
     runda = {"fajl": f"runde/{redni:03d}.wav", "redni": redni, **opis, "pocetci": list(pocetci), "vreme": sada()}
     nove, fajlovi = [], {runda["fajl"]: bajtovi}
+    delovi = po_plocicama(vremena_plocica(runda), len(zvuk) / UCESTANOST)
     for i, (rec, nacin, (od, dokle)) in enumerate(zip(reci, nacini, delovi)):
         fajl = f"reci/{redni:03d}_{i}_{rec}.wav"
-        fajlovi[fajl] = u_wav(zvuk[int(od * ucestanost):int(dokle * ucestanost)], ucestanost)
+        fajlovi[fajl] = u_wav(isecak(zvuk, od, dokle))
         nove.append({
             "fajl": fajl, "rec": rec, "nacin": nacin, "deo": opis["deo"], "takt": opis["takt"], "od": od, "do": dokle,
             "prepoznato": None, "ocena": None, "stanje": "čeka", "vreme": runda["vreme"],
@@ -142,27 +155,48 @@ def sacuvaj_rundu(osoba, bajtovi, reci, nacini, pocetci, opis):
         osoba["runde"].append(runda)
         osoba["reci"] += nove
         baza.sacuvaj(osoba)
-    return nove
+    return runda
 
 
-def proveri(osoba, reci):
-    baza = sve["baza"]
-    if sve["whisper"].model is None:
+def proveri(osoba, runda):
+    baza, whisper = sve["baza"], sve["whisper"]
+    if whisper.model is None or osoba["id"] not in baza.osobe:
         return None
-    for r in reci:
-        if osoba["id"] not in baza.osobe:
-            return None
-        zvuk, ucestanost = procitaj(baza.skladiste.citaj(f"{osoba['id']}/{r['fajl']}"), 0)
-        ocene = sve["whisper"].oceni(zvuk.astype(np.float32) / 32768, ucestanost, KOMANDE + (SLICNE if r["rec"] in KOMANDE else DRUGE))
-        with baza.brava:
-            r["prepoznato"], r["ocena"] = najbolja(ocene), ocene[r["rec"]]
-            if r["stanje"] == "čeka":
-                r["stanje"] = "provereno" if r["prepoznato"] == r["rec"] else "sumnjivo"
+    ceo = procitaj(baza.skladiste.citaj(f"{osoba['id']}/{runda['fajl']}"))
+    reci = reci_runde(osoba, runda)
+    trazene = [r["rec"] for r in reci]
+    recnik = KOMANDE + (SLICNE if set(trazene) <= set(KOMANDE) else DRUGE)
+    kolone = [recnik.index(rec) for rec in trazene]
+
+    def oceni(mesta):
+        ocene = whisper.oceni([isecak(ceo, *m) / 32768 for m in mesta], recnik)
+        return np.stack([np.stack([ocene[:, k], np.delete(ocene, k, 1).max(1)], 1) for k in kolone], 1)
+
+    delovi = iseci(ceo / 32768, UCESTANOST, vremena_plocica(runda), runda["takt"], oceni)
+    ocene = whisper.oceni([isecak(ceo, od, dokle) / 32768 for od, dokle, *_ in delovi], recnik)
+    nove, fajlovi = [], {}
+    for r, (od, dokle, nadjena, presecena), o in zip(reci, delovi, ocene):
+        cuo = najbolja(dict(zip(recnik, o.tolist())))
+        stanje = "preskočeno" if not nadjena else "provereno" if cuo == r["rec"] and not presecena else "sumnjivo"
+        nove.append({"od": od, "do": dokle, "prepoznato": cuo, "ocena": round(float(o[recnik.index(r["rec"])]), 1), "stanje": stanje})
+        fajlovi[r["fajl"]] = u_wav(isecak(ceo, od, dokle))
     with baza.brava:
         if osoba["id"] not in baza.osobe:
             return None
+        runda["secenje"] = SECENJE
+        if not any(r["stanje"] in ("ručno", "baceno") for r in reci):
+            for fajl, bajtovi in fajlovi.items():
+                baza.skladiste.upisi(f"{osoba['id']}/{fajl}", bajtovi)
+            for r, nova in zip(reci, nove):
+                r.update(nova)
         baza.sacuvaj(osoba)
-    return sum(r["prepoznato"] == r["rec"] for r in reci)
+    return sum(nova["prepoznato"] == rec and nova["stanje"] != "preskočeno" for nova, rec in zip(nove, trazene))
+
+
+def proveri_staru(osoba, runda):
+    while uzivo:
+        time.sleep(0.2)
+    return proveri(osoba, runda)
 
 
 @app.post("/api/osoba")
@@ -197,8 +231,11 @@ async def runda(
         raise HTTPException(429, "Dosta je, hvala!")
     bajtovi = await telo(zahtev)
     opis = {"deo": deo, "broj": broj, "takt": takt, "prvi": prvi}
-    nove = await run_in_threadpool(sacuvaj_rundu, osoba, bajtovi, reci, nacini, pocetci, opis)
-    provera = asyncio.wrap_future(red.submit(proveri, osoba, nove))
+    nova = await run_in_threadpool(sacuvaj_rundu, osoba, bajtovi, reci, nacini, pocetci, opis)
+    posao = red.submit(proveri, osoba, nova)
+    uzivo.add(posao)
+    posao.add_done_callback(uzivo.discard)
+    provera = asyncio.wrap_future(posao)
     await asyncio.wait([provera], timeout=CEKAJ)
     return {"razumela": provera.result() if provera.done() and not provera.exception() else None}
 
@@ -297,7 +334,7 @@ def izvoz():
     polja = ["osoba", "fajl", "rec", "stanje", "nacin", "takt", "uredjaj", "prepoznato", "ocena", "vreme"]
     tabela = csv.DictWriter(f, polja, extrasaction="ignore")
     tabela.writeheader()
-    tabela.writerows({**r, "fajl": f"{r['osoba']}/{r['fajl']}"} for r in sve["baza"].reci() if r["stanje"] != "baceno")
+    tabela.writerows({**r, "fajl": f"{r['osoba']}/{r['fajl']}"} for r in sve["baza"].reci() if r["stanje"] not in ("baceno", "preskočeno"))
     return Response(f.getvalue(), media_type="text/csv", headers={"Content-Disposition": "attachment; filename=labele.csv"})
 
 
