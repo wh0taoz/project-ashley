@@ -99,17 +99,6 @@ async function podeli() {
   } catch {}
 }
 
-async function obrisi() {
-  if (!confirm('Da obrišemo sve tvoje snimke? Ovo ne može da se vrati.')) return
-  try {
-    await server('/api/osoba?' + new URLSearchParams({ kod: stanje.kod }), { method: 'DELETE' })
-    localStorage.removeItem('ashley')
-    location.reload()
-  } catch {
-    alert('Nije uspelo. Probaj ponovo za koji minut.')
-  }
-}
-
 function greska(naslov, opis, dugme, radnja) {
   prikazi(`<p class="vazno">${naslov}</p><p class="sitno">${opis}</p><button class="dugme" id="opet">${dugme}</button>`, { opet: radnja })
 }
@@ -119,7 +108,7 @@ async function kopirajLink() {
   dole.querySelector('#opet').textContent = 'Link je kopiran'
 }
 
-const kodZaBrisanje = () => `<p class="sitno">Tvoj kod za brisanje: <b style="white-space:nowrap">${stanje.kod}</b> <button class="veza" id="obrisi">Obriši moje snimke</button></p>`
+const tvojKod = () => `<p class="sitno">Tvoj kod: <b style="white-space:nowrap">${stanje.kod}</b></p>`
 
 async function igraj() {
   document.body.classList.add('igra')
@@ -132,7 +121,7 @@ async function igraj() {
     if (!(e instanceof Dosta)) throw e
     sacuvaj()
     document.body.classList.remove('igra')
-    prikazi(`<p class="vazno">Pauza</p><p class="sitno">${neCuva ? 'Tvoj glas trenutno ne stiže do nas. Proveri internet, pa nastavi.' : 'Ashley te čeka baš ovde.'}</p><button class="dugme" id="nastavi">Nastavi</button>${kodZaBrisanje()}`, { nastavi, obrisi })
+    prikazi(`<p class="vazno">Pauza</p><p class="sitno">${neCuva ? 'Tvoj glas trenutno ne stiže do nas. Proveri internet, pa nastavi.' : 'Ashley te čeka baš ovde.'}</p><button class="dugme" id="nastavi">Nastavi</button>${tvojKod()}`, { nastavi })
   }
 }
 
@@ -180,9 +169,9 @@ async function kreni() {
 function pocetak() {
   scena.pocetak()
   if (stanje?.runda) {
-    return prikazi(`<p class="vazno">Ashley te je čekala</p><button class="dugme" id="kreni">Nastavi</button><p class="sitno">Tvoj glas se snima dok igraš. <button class="veza" id="obrisi">Obriši snimke</button></p>`, { kreni, obrisi })
+    return prikazi(`<p class="vazno">Ashley te je čekala</p><button class="dugme" id="kreni">Nastavi</button><p class="sitno">Tvoj glas se snima dok igraš.</p>`, { kreni })
   }
-  prikazi(`<button class="dugme" id="kreni">Dozvoli mikrofon</button><p class="sitno">Vodiš je kući glasom. Klikom pristaješ da te snimamo dok igraš. Snimci služe samo za treniranje našeg modela i možeš da ih obrišeš kad god hoćeš.</p>`, { kreni })
+  prikazi(`<button class="dugme" id="kreni">Dozvoli mikrofon</button><p class="sitno">Vodiš je kući glasom. Klikom pristaješ da te snimamo dok igraš. Snimci služe samo za treniranje našeg modela. Ako se predomisliš, javi se onome ko ti je poslao link.</p>`, { kreni })
 }
 
 async function proveriKod() {

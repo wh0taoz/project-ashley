@@ -142,7 +142,8 @@ def test_po_plocicama():
     assert all(b[0] >= a[0] for a, b in zip(delovi, delovi[1:]))
 
 
-def test_ceo_put(klijent, skladiste):
+def test_ceo_put(klijent, skladiste, monkeypatch):
+    monkeypatch.setenv("LOZINKA", "proba")
     assert klijent.post("/api/osoba").status_code == 400
     kod = nova(klijent)
     assert posalji(klijent, kod).json() == {"razumela": 2}
@@ -152,7 +153,10 @@ def test_ceo_put(klijent, skladiste):
     assert [r["stanje"] for r in reci[:2]] == ["provereno", "preskočeno"]
     assert [r["nacin"] for r in reci] == NACIN.split(",")
     assert klijent.get("/api/osoba", params={"kod": kod}).json() == {"reci": 8}
-    assert klijent.delete("/api/osoba", params={"kod": kod}).status_code == 200
+    assert klijent.delete("/api/osoba", params={"kod": kod}).status_code == 401
+    assert len(skladiste.spisak(".wav")) == 9
+    tim = {"cookie": f"tim={server.znak()}"}
+    assert klijent.delete("/api/osoba", params={"kod": kod}, headers=tim).status_code == 200
     assert skladiste.spisak("") == []
     assert klijent.get("/api/osoba", params={"kod": kod}).status_code == 404
     assert posalji(klijent, kod).status_code == 404

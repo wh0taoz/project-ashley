@@ -245,7 +245,7 @@ def postoji(kod: str):
     return {"reci": len(nadji(kod)["reci"])}
 
 
-@app.delete("/api/osoba")
+@app.delete("/api/osoba", dependencies=[Depends(tim)])
 def obrisi(kod: str):
     sve["baza"].obrisi(nadji(kod)["id"])
     return {"obrisano": True}

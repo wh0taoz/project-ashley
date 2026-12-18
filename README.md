@@ -10,6 +10,7 @@ Igra: https://project-ashley.vercel.app
 - `ml/` – naš model od nule
 - `app/` – aplikacija za telefon
 - `robot/` – kod robota
+- `ugovor/` – ugovor o snimanju glasa za potpis (PDF i izvor)
 - `models/` – mesto za srpski Whisper (`models/whisper-sr`); model nije u repou, a bez njega igra radi, ali reči ostaju na „čeka“
 
 Snimci glasa ne idu u repo.
