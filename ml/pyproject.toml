@@ -1,0 +1,8 @@
+[project]
+name = "ashley-ml"
+version = "0.1.0"
+requires-python = ">=3.12,<3.14"
+dependencies = ["torch", "numpy"]
+
+[dependency-groups]
+dev = ["pytest"]
