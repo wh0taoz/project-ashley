@@ -1,0 +1,405 @@
+<!doctype html>
+<html lang="sr-Latn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Ashley preslušavanje</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;700&display=swap">
+<style>
+:root{--papir:#f4efe4;--kartica:#fffdf8;--tekst:#1d2a2b;--tise:#5c6a6a;--linija:#ddd5c4;--ivica:#bdb39d;--dobro:#0f7a5a;--izbor:#d5e8df;--glavno:#17494b}
+*{box-sizing:border-box;margin:0}
+[hidden]{display:none!important}
+body{font:500 17px/1.4 "Barlow Semi Condensed",sans-serif;background:var(--papir);color:var(--tekst);padding:20px 16px 40px}
+header,main{width:min(100%,760px);margin:0 auto}
+header{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:12px}
+a{color:inherit}
+h1{font-size:30px;line-height:1.1;margin:24px 0 6px}
+.tise{color:var(--tise)}
+button,select,input{font:inherit;color:inherit;background:var(--kartica);border:1px solid var(--ivica);border-radius:8px;height:46px;padding:0 14px}
+button,select{cursor:pointer}
+button:hover{border-color:var(--tekst)}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid var(--dobro);outline-offset:2px}
+.kartica{background:var(--kartica);border:1px solid var(--linija);border-radius:10px;padding:20px}
+.traka{height:8px;background:var(--linija);border-radius:4px;overflow:hidden}
+.traka i{display:block;height:100%;background:var(--dobro)}
+#ko{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin-top:20px}
+#ko button{height:auto;padding:20px;text-align:left;display:grid;gap:8px}
+#ko b{font-size:26px;line-height:1.1}
+#rad{display:grid;gap:16px}
+.vrh{display:flex;justify-content:space-between;align-items:end;gap:12px 24px;flex-wrap:wrap}
+#rec{font-size:56px;line-height:1;font-weight:700}
+canvas{display:block;width:100%;height:150px;touch-action:none;cursor:ew-resize;border-radius:6px;background:var(--papir)}
+.dugmad{display:flex;flex-wrap:wrap;gap:8px}
+.grupa{display:grid;gap:8px}
+.glavna{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.glavna button{height:60px}
+#dobro{font-size:20px;font-weight:700;background:var(--glavno);border-color:var(--glavno);color:#fff3dc}
+.bira{background:var(--izbor);border-color:var(--dobro)}
+.glas button{width:46px;padding:0}
+.taster{color:var(--tise);margin-left:8px;font-size:14px}
+#dobro .taster{color:#cfe0d6}
+#beleska{width:100%}
+#prosli{min-height:46px;display:flex;justify-content:space-between;align-items:center;gap:12px;margin:10px 0}
+#greska{color:#b3261e;font-weight:700}
+@media(hover:none){.taster{display:none}}
+@media(max-width:520px){#rec{font-size:44px}.kartica{padding:16px}}
+</style>
+</head>
+<body>
+<header><a href="/snimci">Nazad na tablu</a><span id="brojac" class="tise"></span></header>
+<main>
+  <section id="pocetak">
+    <h1>Ko sluša?</h1>
+    <p class="tise">Svako ima svoje snimke. Svaka ocena se odmah čuva, pa nastavljaš gde si stao ili stala.</p>
+    <div id="ko"></div>
+  </section>
+  <section id="slusanje" hidden>
+    <div id="napredak" class="traka"><i></i></div>
+    <div id="prosli"><span id="poruka" class="tise" role="status"></span><button id="nazad" hidden>Vrati se<span class="taster">⌫</span></button></div>
+    <div class="kartica" id="rad">
+      <div class="vrh">
+        <div><p class="tise">Trebalo je da kaže</p><p id="rec"></p></div>
+        <p class="tise" id="opis"></p>
+      </div>
+      <div class="grupa">
+        <canvas id="talas" aria-label="Talas snimka, prevuci ivice ako je reč loše isečena"></canvas>
+        <div class="dugmad">
+          <button id="ponovo">Pusti ponovo<span class="taster">razmak</span></button>
+          <button id="cela">Cela runda<span class="taster">C</span></button>
+          <button id="ivice" hidden>Vrati ivice</button>
+        </div>
+        <p class="tise">Ako je reč loše isečena, prevuci ivice pa oceni.</p>
+      </div>
+      <div class="glavna"><button id="dobro"></button><button id="neznam">Ne znam<span class="taster">N</span></button></div>
+      <div class="grupa"><p class="tise">Čuje se druga reč</p><div class="dugmad" id="druge"></div></div>
+      <div class="grupa"><p class="tise">Loše</p><div class="dugmad" id="lose"></div></div>
+      <input id="beleska" maxlength="300" placeholder="Beleška, ako treba" aria-label="Beleška">
+      <div class="grupa">
+        <p class="tise">Čiji je glas u ovoj rundi? Ako na istom telefonu priča neko drugi, stavi 2.</p>
+        <div class="dugmad glas" id="glas"></div>
+      </div>
+    </div>
+  </section>
+  <section id="kraj" hidden>
+    <h1>Sve je preslušano</h1>
+    <p class="tise" id="zbir"></p>
+    <div class="dugmad" style="margin-top:20px"><button id="opet"></button></div>
+  </section>
+  <p id="greska" role="alert"></p>
+</main>
+<script type="module">
+const KOMANDE = ['napred', 'nazad', 'levo', 'desno', 'stop']
+const DRUGE = ['kuća', 'voda', 'sutra', 'plavo', 'prozor', 'hleb', 'mačka', 'telefon', 'dobro', 'ponedeljak', 'lepo', 'leto', 'tesno', 'deset', 'stub', 'zapad', 'napravi', 'nared', 'stefan', 'larper']
+const NEPOZNATA = 'nešto drugo'
+const RAZLOZI = { 'isečeno': 'Q', buka: 'W', 'dva glasa': 'E', 'nema reči': 'R' }
+const NEMA_SUDA = 'nije preslušano'
+const OKOLO = 1.2
+const nadji = id => document.getElementById(id)
+const platno = nadji('talas')
+let ja, kontekst, izvor, red = [], plan = [], mesto = 0, zvuk = null, ivice = [0, 0], prozor = [0, 1], hvat = null, saljem = false
+const zvukovi = new Map()
+
+async function uzmi(adresa, podaci) {
+  const o = await fetch(adresa, podaci && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(podaci) })
+  if (o.status === 401) location.reload()
+  if (!o.ok) throw new Error(o.status)
+  return o
+}
+
+function element(ime, svojstva = {}, ...deca) {
+  const e = Object.assign(document.createElement(ime), svojstva)
+  e.append(...deca)
+  return e
+}
+
+const dugme = (tekst, taster, onclick) => element('button', { onclick }, tekst, ...(taster ? [element('span', { className: 'taster', textContent: taster })] : []))
+const sada = () => red[plan[mesto]]
+const uzivo = () => !nadji('slusanje').hidden
+
+function prikazi(id) {
+  for (const s of ['pocetak', 'slusanje', 'kraj']) nadji(s).hidden = s !== id
+}
+
+function napredak() {
+  const gotovo = red.filter(r => r.sud !== NEMA_SUDA).length
+  nadji('brojac').textContent = `${ja}: ${gotovo} od ${red.length}`
+  nadji('napredak').firstElementChild.style.width = (gotovo / Math.max(1, red.length)) * 100 + '%'
+}
+
+function ucitaj(r) {
+  const kljuc = `${r.osoba}/${r.redni}`
+  if (!zvukovi.has(kljuc)) {
+    const fajl = `runde/${String(r.redni).padStart(3, '0')}.wav`
+    const posao = uzmi('/api/tim/zvuk?' + new URLSearchParams({ osoba: r.osoba, fajl })).then(o => o.arrayBuffer()).then(b => kontekst.decodeAudioData(b)).then(buffer => {
+      const uzorci = buffer.getChannelData(0)
+      let vrh = 0.001
+      for (const x of uzorci) vrh = Math.max(vrh, Math.abs(x))
+      return { buffer, uzorci, vrh, traje: Math.floor(buffer.duration * 1000) / 1000 }
+    })
+    posao.catch(() => zvukovi.delete(kljuc))
+    zvukovi.set(kljuc, posao)
+    if (zvukovi.size > 8) zvukovi.delete(zvukovi.keys().next().value)
+  }
+  return zvukovi.get(kljuc)
+}
+
+function pusti(od, dokle) {
+  if (!zvuk) return
+  izvor?.stop()
+  const pojacanje = kontekst.createGain()
+  pojacanje.gain.value = Math.min(40, 0.8 / zvuk.vrh)
+  izvor = kontekst.createBufferSource()
+  izvor.buffer = zvuk.buffer
+  izvor.connect(pojacanje).connect(kontekst.destination)
+  izvor.start(0, od, dokle - od)
+}
+
+async function otvori() {
+  const r = sada()
+  zvuk = null
+  izvor?.stop()
+  izvor = null
+  ivice = [r.od, r.do]
+  nadji('greska').textContent = ''
+  nadji('rec').textContent = r.rec
+  nadji('opis').textContent = `${r.nacin}, osoba ${r.osoba.slice(0, 6)}, runda ${r.redni}`
+  nadji('beleska').value = r.beleska
+  nadji('nazad').hidden = mesto === 0
+  oznaci(r)
+  napredak()
+  crtaj()
+  try {
+    const z = await ucitaj(r)
+    if (sada() !== r) return
+    zvuk = z
+    prozor = [Math.max(0, r.od - OKOLO), Math.min(z.traje, r.do + OKOLO)]
+    crtaj()
+    pusti(...ivice)
+    const sledeci = red[plan[mesto + 1]]
+    if (sledeci) ucitaj(sledeci).catch(() => {})
+  } catch {
+    if (sada() === r) nadji('greska').textContent = 'Snimak nije stigao. Pritisni „Pusti ponovo“.'
+  }
+}
+
+function oznaci(r) {
+  const ista = r.sud === 'dobro' && r.cuje === r.rec
+  nadji('dobro').replaceChildren(`Dobro, čuje se „${r.rec}“${ista ? ' (tvoja ocena)' : ''}`, element('span', { className: 'taster', textContent: 'enter' }))
+  const izbor = element('select', { ariaLabel: 'Neka druga reč', onchange: () => oceni('dobro', izbor.value) }, new Option('druga reč…', ''), new Option(NEPOZNATA, NEPOZNATA), ...DRUGE.filter(d => d !== r.rec).map(d => new Option(d, d)))
+  if (r.sud === 'dobro' && !ista && !KOMANDE.includes(r.cuje)) izbor.value = r.cuje
+  izbor.classList.toggle('bira', izbor.value !== '')
+  nadji('druge').replaceChildren(...KOMANDE.flatMap((k, i) => {
+    if (k === r.rec) return []
+    const d = dugme(k, i + 1, () => oceni('dobro', k))
+    d.classList.toggle('bira', r.sud === 'dobro' && r.cuje === k)
+    return [d]
+  }), izbor)
+  nadji('lose').replaceChildren(...Object.entries(RAZLOZI).map(([razlog, taster]) => {
+    const d = dugme(razlog, taster, () => oceni('loše', '', razlog))
+    d.classList.toggle('bira', r.razlog === razlog)
+    return d
+  }))
+  nadji('neznam').classList.toggle('bira', r.sud === 'ne znam')
+  nadji('glas').replaceChildren(...[1, 2, 3, 4].map(g => {
+    const d = dugme(g, '', () => upisiGlas(r, g))
+    d.classList.toggle('bira', r.glas === g)
+    d.ariaPressed = r.glas === g
+    return d
+  }))
+}
+
+async function upisiGlas(r, glas) {
+  try {
+    await uzmi('/api/tim/glas', { osoba: r.osoba, redni: r.redni, glas })
+    for (const x of red) if (x.osoba === r.osoba && x.redni === r.redni) x.glas = glas
+    if (sada() === r) oznaci(r)
+  } catch {
+    nadji('greska').textContent = 'Glas nije sačuvan. Probaj ponovo.'
+  }
+}
+
+async function oceni(sud, rec = '', razlog = '') {
+  if (saljem || !zvuk || (sud === 'dobro' && !rec)) return
+  saljem = true
+  nadji('greska').textContent = ''
+  const r = sada(), [od, dokle] = ivice, beleska = nadji('beleska').value.trim()
+  try {
+    const o = await uzmi('/api/tim/presuda', { osoba: r.osoba, fajl: r.fajl, ko: ja, sud, rec, razlog, beleska, od, do: dokle })
+    const { prepoznato } = await o.json()
+    Object.assign(r, { sud, cuje: rec || r.rec, razlog, beleska, od, do: dokle })
+    const ocena = sud === 'dobro' ? (rec === r.rec ? 'dobro' : `čuje se „${rec}“`) : razlog || sud
+    nadji('poruka').textContent = `Sačuvano: „${r.rec}“, ${ocena}. Whisper je čuo ${prepoznato ? `„${prepoznato}“` : 'ništa jasno'}.`
+  } catch {
+    nadji('greska').textContent = 'Ocena nije sačuvana. Probaj ponovo.'
+    saljem = false
+    return
+  }
+  if (mesto + 1 < plan.length) {
+    mesto++
+    otvori()
+  } else {
+    await dalje().catch(() => {
+      nadji('greska').textContent = 'Ocena je sačuvana, ali sledeći snimci nisu stigli. Osveži stranicu.'
+    })
+  }
+  saljem = false
+}
+
+const sa = sud => red.flatMap((r, i) => (r.sud === sud ? [i] : []))
+
+async function dalje() {
+  red = await (await uzmi('/api/tim/red?' + new URLSearchParams({ ko: ja }))).json()
+  plan = sa(NEMA_SUDA)
+  mesto = 0
+  napredak()
+  if (plan.length) {
+    prikazi('slusanje')
+    return otvori()
+  }
+  izvor?.stop()
+  const neznam = sa('ne znam').length
+  nadji('zbir').textContent = `Dobro: ${sa('dobro').length}, loše: ${sa('loše').length}, ne znam: ${neznam}.`
+  nadji('opet').hidden = !neznam
+  nadji('opet').textContent = `Prođi ponovo „ne znam“ (${neznam})`
+  prikazi('kraj')
+}
+
+function kreniOd(indeksi) {
+  plan = indeksi
+  mesto = 0
+  prikazi('slusanje')
+  otvori()
+}
+
+async function kreni(ko) {
+  ja = ko
+  if (navigator.audioSession) navigator.audioSession.type = 'playback'
+  kontekst ??= new AudioContext()
+  kontekst.resume()
+  try {
+    await dalje()
+  } catch {
+    nadji('greska').textContent = 'Snimci nisu stigli. Probaj ponovo.'
+    return
+  }
+  const trazen = red.findIndex(r => r.osoba === adresa.get('osoba') && r.fajl === adresa.get('fajl'))
+  if (trazen >= 0) kreniOd([trazen])
+}
+
+function crtaj() {
+  const sirina = platno.clientWidth, visina = platno.clientHeight, gustina = devicePixelRatio
+  platno.width = sirina * gustina
+  platno.height = visina * gustina
+  const c = platno.getContext('2d')
+  c.scale(gustina, gustina)
+  if (!zvuk) return
+  const [w0, w1] = prozor, x = t => ((t - w0) / (w1 - w0)) * sirina, r = sada()
+  c.fillStyle = '#d5e8df'
+  c.fillRect(x(ivice[0]), 0, x(ivice[1]) - x(ivice[0]), visina)
+  const { uzorci, buffer } = zvuk, korak = ((w1 - w0) * buffer.sampleRate) / sirina, pocetak = w0 * buffer.sampleRate
+  const vrhovi = Array.from({ length: Math.floor(sirina) }, (_, i) => {
+    let v = 0
+    for (let j = Math.floor(pocetak + i * korak); j < pocetak + (i + 1) * korak; j++) v = Math.max(v, Math.abs(uzorci[j] ?? 0))
+    return v
+  })
+  const najvise = Math.max(0.0005, ...vrhovi), sredina = (visina - 22) / 2
+  vrhovi.forEach((v, i) => {
+    const t = w0 + (i / sirina) * (w1 - w0), h = Math.max(1, (v / najvise) * (sredina - 8))
+    c.fillStyle = t >= ivice[0] && t <= ivice[1] ? '#17494b' : '#b3aa96'
+    c.fillRect(i, sredina - h, 1, h * 2)
+  })
+  c.font = '500 14px "Barlow Semi Condensed", sans-serif'
+  c.textAlign = 'center'
+  c.fillStyle = '#5c6a6a'
+  for (const s of red) {
+    if (s === r || s.osoba !== r.osoba || s.redni !== r.redni) continue
+    const t = (s.od + s.do) / 2
+    if (t > w0 && t < w1) c.fillText(s.rec, x(t), visina - 8)
+  }
+  c.fillStyle = '#0f7a5a'
+  for (const t of ivice) {
+    c.fillRect(x(t) - 1.5, 0, 3, visina)
+    c.beginPath()
+    c.arc(x(t), sredina, 8, 0, Math.PI * 2)
+    c.fill()
+  }
+  nadji('ivice').hidden = ivice[0] === r.od && ivice[1] === r.do
+}
+
+const vreme = e => {
+  const okvir = platno.getBoundingClientRect()
+  return prozor[0] + ((e.clientX - okvir.left) / okvir.width) * (prozor[1] - prozor[0])
+}
+platno.onpointerdown = e => {
+  if (!zvuk) return
+  const t = vreme(e)
+  hvat = Math.abs(t - ivice[0]) < Math.abs(t - ivice[1]) ? 0 : 1
+  platno.setPointerCapture(e.pointerId)
+  platno.onpointermove(e)
+}
+platno.onpointermove = e => {
+  if (hvat === null) return
+  const t = Math.round(vreme(e) * 1000) / 1000
+  const [najmanje, najvise] = hvat ? [ivice[0] + 0.12, zvuk.traje] : [0, ivice[1] - 0.12]
+  ivice[hvat] = Math.round(Math.min(najvise, Math.max(najmanje, t)) * 1000) / 1000
+  crtaj()
+}
+platno.onpointerup = platno.onpointercancel = () => {
+  if (hvat === null) return
+  hvat = null
+  pusti(...ivice)
+}
+addEventListener('resize', () => uzivo() && crtaj())
+
+function nazad() {
+  if (saljem || mesto === 0) return
+  mesto--
+  nadji('poruka').textContent = ''
+  otvori()
+}
+
+const potezi = {
+  Space: () => (zvuk ? pusti(...ivice) : otvori()),
+  KeyC: () => zvuk && pusti(0, zvuk.traje),
+  Enter: () => oceni('dobro', sada().rec),
+  KeyN: () => oceni('ne znam'),
+  KeyB: () => nadji('beleska').focus(),
+  Backspace: nazad,
+  ...Object.fromEntries(KOMANDE.map((k, i) => ['Digit' + (i + 1), () => oceni('dobro', k)])),
+  ...Object.fromEntries(Object.entries(RAZLOZI).map(([razlog, taster]) => ['Key' + taster, () => oceni('loše', '', razlog)])),
+}
+nadji('ponovo').onclick = potezi.Space
+nadji('cela').onclick = potezi.KeyC
+nadji('dobro').onclick = potezi.Enter
+nadji('neznam').onclick = potezi.KeyN
+nadji('nazad').onclick = nazad
+nadji('ivice').onclick = () => {
+  ivice = [sada().od, sada().do]
+  crtaj()
+  pusti(...ivice)
+}
+nadji('opet').onclick = () => kreniOd(sa('ne znam'))
+nadji('beleska').onkeydown = e => e.key === 'Enter' && e.target.blur()
+addEventListener('click', e => e.detail && e.target.closest('button')?.blur())
+addEventListener('keydown', e => {
+  if (!uzivo() || e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.target.closest('button, input, select, a')) return
+  if (!potezi[e.code]) return
+  e.preventDefault()
+  potezi[e.code]()
+})
+
+const adresa = new URLSearchParams(location.search)
+const { slusaoci, osobe } = await (await uzmi('/api/tim/pregled')).json()
+const cije = osobe.find(o => o.id === adresa.get('osoba'))?.slusa
+nadji('ko').replaceChildren(...Object.entries(slusaoci).filter(([ko]) => !cije || ko === cije).map(([ko, sudovi]) => {
+  const ukupno = Object.values(sudovi).reduce((a, b) => a + b, 0), gotovo = ukupno - (sudovi[NEMA_SUDA] ?? 0)
+  const puno = element('i')
+  puno.style.width = (gotovo / Math.max(1, ukupno)) * 100 + '%'
+  return element('button', { onclick: () => kreni(ko) }, element('b', { textContent: ko }), element('span', { className: 'tise', textContent: `preslušano ${gotovo} od ${ukupno}` }), element('span', { className: 'traka' }, puno))
+}))
+</script>
+</body>
+</html>

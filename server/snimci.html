@@ -8,7 +8,7 @@
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;700&display=swap">
 <style>
-:root{--papir:#f4efe4;--kartica:#fffdf8;--tekst:#1d2a2b;--tise:#5c6a6a;--linija:#ddd5c4;--provereno:#0f8f6a;--rucno:#3a5fc0;--sumnjivo:#d07a12;--baceno:#b9b2a3;--preskoceno:#7d6a8f;--ceka:#8aa0a6}
+:root{--papir:#f4efe4;--kartica:#fffdf8;--tekst:#1d2a2b;--tise:#5c6a6a;--linija:#ddd5c4;--dobro:#0f8f6a;--lose:#c2502e;--neznam:#d9a21b;--nije:#cfc7b5}
 *{box-sizing:border-box;margin:0}
 body{font:500 16px/1.4 "Barlow Semi Condensed",sans-serif;background:var(--papir);color:var(--tekst);padding:28px clamp(16px,4vw,48px) 60px}
 h1{font-size:30px;line-height:1.1}
@@ -29,13 +29,15 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:32px;align-items
 .filteri{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px}
 select,button,a.dugme{font:inherit;color:inherit;background:var(--kartica);border:1px solid #bdb39d;border-radius:6px;height:38px;padding:0 12px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
 button:hover,a.dugme:hover{border-color:var(--tekst)}
-:focus-visible{outline:3px solid var(--provereno);outline-offset:2px}
+:focus-visible{outline:3px solid var(--dobro);outline-offset:2px}
 .glavno{background:#17494b!important;color:#fff3dc!important;border-color:#17494b!important}
 table{width:100%;border-collapse:collapse}
 th{text-align:left;font-weight:500;color:var(--tise);padding:8px 10px;border-bottom:1px solid var(--linija)}
 td{padding:6px 10px;border-bottom:1px solid var(--linija);white-space:nowrap}
 tr.sada td{background:#e6f0ec}
-td button,td select{height:32px;padding:0 10px}
+td button,td a.dugme{height:32px;padding:0 10px}
+.slusa{display:grid;grid-template-columns:84px minmax(0,1fr) auto;gap:12px;align-items:center;height:32px}
+.slusa .traka{background:var(--nije);border-radius:4px;overflow:hidden}
 td.desno{text-align:right;font-variant-numeric:tabular-nums}
 .omot{overflow-x:auto}
 #vise{margin-top:16px}
@@ -48,11 +50,15 @@ td.desno{text-align:right;font-variant-numeric:tabular-nums}
 <body>
 <header>
   <h1>Ashley snimci</h1>
-  <div class="filteri"><a class="dugme" href="/api/tim/labele.csv">Preuzmi labele</a><button id="izlaz">Izađi</button></div>
+  <div class="filteri" style="margin:0"><a class="dugme glavno" href="/preslusaj">Preslušaj</a><a class="dugme" href="/api/tim/labele.csv">Preuzmi labele</a><button id="izlaz">Izađi</button></div>
 </header>
 <section class="brojke" id="brojke"></section>
 <main>
   <div>
+    <div class="kutija">
+      <h2>Ko je koliko preslušao</h2>
+      <div id="slusaoci"></div>
+    </div>
     <div class="kutija">
       <h2>Koliko imamo po komandi</h2>
       <div id="komande"></div>
@@ -62,7 +68,7 @@ td.desno{text-align:right;font-variant-numeric:tabular-nums}
     <div class="kutija">
       <h2>Snimci</h2>
       <div class="filteri" id="filteri"></div>
-      <div class="omot"><table><thead><tr><th></th><th>Reč</th><th>Whisper čuje</th><th>Stanje</th><th>Način</th><th>Trajanje</th><th>Ispravi</th></tr></thead><tbody id="spisak"></tbody></table></div>
+      <div class="omot"><table><thead><tr><th></th><th>Traženo</th><th>Ocena</th><th>Ko</th><th>Whisper</th><th>Način</th><th>Trajanje</th></tr></thead><tbody id="spisak"></tbody></table></div>
       <p id="prazno" hidden>Još nema snimaka za ovaj izbor.</p>
       <button id="vise" hidden>Učitaj još</button>
     </div>
@@ -75,12 +81,12 @@ td.desno{text-align:right;font-variant-numeric:tabular-nums}
 <audio id="zvuk"></audio>
 <script type="module">
 const KOMANDE = ['napred', 'nazad', 'levo', 'desno', 'stop']
-const STANJA = { provereno: 'provereno', 'ručno': 'rucno', sumnjivo: 'sumnjivo', 'preskočeno': 'preskoceno', 'čeka': 'ceka', baceno: 'baceno' }
-const DRUGE = ['kuća', 'voda', 'sutra', 'plavo', 'prozor', 'hleb', 'mačka', 'telefon', 'dobro', 'ponedeljak', 'lepo', 'leto', 'tesno', 'deset', 'stub', 'zapad', 'napravi', 'nared', 'stefan', 'larper']
+const SUDOVI = { dobro: 'dobro', 'loše': 'lose', 'ne znam': 'neznam', 'nije preslušano': 'nije' }
+const STANJA = { provereno: 'Whisper potvrdio', sumnjivo: 'Whisper sumnja', 'preskočeno': 'Whisper nije našao', 'čeka': 'čeka Whisper' }
 const NACINI = ['normalno', 'brzo', 'dugo', 'kratko', 'tiho', 'glasno']
 const nadji = id => document.getElementById(id)
 nadji('izlaz').onclick = () => fetch('/api/tim/izlaz', { method: 'POST' }).then(() => location.reload())
-const izbor = { rec: '', stanje: '', nacin: '', osoba: '' }
+const izbor = { rec: '', sud: '', stanje: '', nacin: '', osoba: '' }
 let strana = 0, reci = [], ukupno = 0
 
 const uzmi = async (adresa, opcije) => {
@@ -89,7 +95,7 @@ const uzmi = async (adresa, opcije) => {
   if (!o.ok) throw new Error(o.status)
   return o.json()
 }
-const boja = s => `var(--${STANJA[s]})`
+const boja = s => `var(--${SUDOVI[s]})`
 const broj = n => n.toLocaleString('sr-Latn-RS')
 const datum = s => new Date(s).toLocaleString('sr-Latn-RS', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })
 
@@ -101,15 +107,21 @@ function element(ime, svojstva = {}, ...deca) {
 
 async function pregled() {
   const p = await uzmi('/api/tim/pregled')
-  const dobro = (p.stanja.provereno ?? 0) + (p.stanja['ručno'] ?? 0)
-  nadji('brojke').replaceChildren(...[[p.osobe.length, 'ljudi'], [p.ukupno, 'reči'], [dobro, 'spremno za trening'], [p.stanja.sumnjivo ?? 0, 'čeka preslušavanje'], [p.minuta, 'minuta govora']].map(([n, t]) => element('div', {}, element('b', { textContent: broj(n) }), element('span', { textContent: t }))))
-  const zbir = k => Object.values(p.po_reci[k]).reduce((a, b) => a + b, 0)
+  nadji('brojke').replaceChildren(...[[p.osobe.length, 'ljudi'], [p.ukupno, 'reči'], [p.sudovi.dobro ?? 0, 'spremno za trening'], [p.sudovi['nije preslušano'] ?? 0, 'čeka preslušavanje'], [p.minuta, 'minuta govora']].map(([n, t]) => element('div', {}, element('b', { textContent: broj(n) }), element('span', { textContent: t }))))
+  const saberi = o => Object.values(o).reduce((a, b) => a + b, 0)
+  const zbir = k => saberi(p.po_reci[k])
+  nadji('slusaoci').replaceChildren(...Object.entries(p.slusaoci).map(([ko, sudovi]) => {
+    const ukupno = saberi(sudovi), gotovo = ukupno - (sudovi['nije preslušano'] ?? 0)
+    const puno = element('i')
+    puno.style.cssText = `width:${(gotovo / Math.max(1, ukupno)) * 100}%;min-width:0;background:var(--dobro)`
+    return element('div', { className: 'slusa' }, element('b', { textContent: ko }), element('div', { className: 'traka' }, puno), element('span', { textContent: `${broj(gotovo)} od ${broj(ukupno)}` }))
+  }))
   const grupe = Object.keys(p.po_reci)
   const najvise = Math.max(1, ...grupe.map(zbir))
   nadji('komande').replaceChildren(...grupe.map(k => {
     const traka = element('div', { className: 'traka' })
     traka.style.width = (zbir(k) / najvise) * 100 + '%'
-    for (const s in STANJA) {
+    for (const s in SUDOVI) {
       const n = p.po_reci[k][s]
       if (!n) continue
       const deo = element('i', { title: `${k}, ${s}: ${broj(n)}` })
@@ -118,10 +130,10 @@ async function pregled() {
     }
     return element('div', { className: 'red' }, element('span', { textContent: k }), element('div', {}, traka), element('strong', { textContent: broj(zbir(k)) }))
   }))
-  nadji('legenda').replaceChildren(...Object.keys(STANJA).map(s => {
+  nadji('legenda').replaceChildren(...Object.keys(SUDOVI).map(s => {
     const t = element('i', { className: 'tacka' })
     t.style.background = boja(s)
-    return element('span', {}, t, `${s} ${broj(p.stanja[s] ?? 0)}`)
+    return element('span', {}, t, `${s} ${broj(p.sudovi[s] ?? 0)}`)
   }))
   nadji('nacini').textContent = NACINI.map(n => `${n} ${broj(p.nacini[n])}`).join(', ')
   nadji('ljudi').replaceChildren(...p.osobe.map(o => element('button', {
@@ -130,7 +142,7 @@ async function pregled() {
       izbor.osoba = izbor.osoba === o.id ? '' : o.id
       osvezi()
     },
-  }, element('b', { textContent: o.id.slice(0, 6) }), element('span', { textContent: `${broj(o.reci)} reči` }), element('span', { className: 'tise', textContent: `${o.uredjaj}, ${datum(o.pristanak)}` }), element('span', { className: 'tise', textContent: `${broj(o.sumnjivo)} sumnjivo` }))))
+  }, element('b', { textContent: o.id.slice(0, 6) }), element('span', { textContent: `${broj(o.reci)} reči` }), element('span', { className: 'tise', textContent: `${o.uredjaj}, ${datum(o.pristanak)}${o.slusa && `, sluša ${o.slusa}`}` }), element('span', { className: 'tise', textContent: o.reci && !o.ostalo ? 'gotovo' : `ostalo ${broj(o.ostalo)}` }))))
 }
 
 function filter(ime, naslov, vrednosti) {
@@ -147,21 +159,16 @@ async function pusti(r, red) {
 
 function napraviRed(r) {
   const t = element('i', { className: 'tacka' })
-  t.style.background = boja(r.stanje)
-  const presuda = element('select', { ariaLabel: 'Ispravi reč' }, new Option('Šta se čuje?', ''), ...[...KOMANDE, ...DRUGE].map(k => new Option(k, k)), new Option('baci snimak', 'baci'))
+  t.style.background = boja(r.sud)
+  const ocena = r.razlog ? `loše, ${r.razlog}` : r.sud === 'dobro' && r.cuje !== r.rec ? `čuje se ${r.cuje}` : r.sud
   const red = element('tr', {},
-    element('td', {}, element('button', { textContent: 'Pusti', onclick: () => pusti(r, red) })),
+    element('td', {}, element('button', { textContent: 'Pusti', onclick: () => pusti(r, red) }), ' ', element('a', { className: 'dugme', textContent: 'Oceni', href: '/preslusaj?' + new URLSearchParams({ osoba: r.osoba, fajl: r.fajl }) })),
     element('td', {}, element('b', { textContent: r.rec })),
-    element('td', { textContent: r.prepoznato ?? 'ništa jasno' }),
-    element('td', {}, t, r.stanje),
+    element('td', { title: r.beleska }, t, ocena + (r.beleska && ' (beleška)')),
+    element('td', { textContent: r.ko || r.slusa }),
+    element('td', { textContent: r.stanje === 'čeka' ? 'još nije slušao' : r.prepoznato ?? 'ništa jasno' }),
     element('td', { textContent: r.nacin }),
-    element('td', { className: 'desno', textContent: (r.do - r.od).toFixed(2).replace('.', ',') + ' s' }),
-    element('td', {}, presuda))
-  presuda.onchange = async () => {
-    const nova = await uzmi('/api/tim/presuda?' + new URLSearchParams({ osoba: r.osoba, fajl: r.fajl, rec: presuda.value }), { method: 'POST' })
-    red.replaceWith(napraviRed({ ...r, ...nova }))
-    pregled()
-  }
+    element('td', { className: 'desno', textContent: (r.do - r.od).toFixed(2).replace('.', ',') + ' s' }))
   return red
 }
 
@@ -179,7 +186,8 @@ async function spisak(dodaj = false) {
 const osvezi = () => Promise.all([pregled(), spisak()])
 nadji('vise').onclick = () => spisak(true)
 nadji('filteri').append(
-  filter('stanje', 'Sva stanja', Object.fromEntries(Object.keys(STANJA).map(s => [s, s]))),
+  filter('sud', 'Sve ocene', Object.fromEntries(Object.keys(SUDOVI).map(s => [s, s]))),
+  filter('stanje', 'Whisper', STANJA),
   filter('rec', 'Sve reči', { ...Object.fromEntries(KOMANDE.map(k => [k, k])), druge: 'druge reči' }),
   filter('nacin', 'Svi načini', Object.fromEntries(NACINI.map(n => [n, n]))))
 osvezi()

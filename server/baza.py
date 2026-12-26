@@ -35,4 +35,4 @@ class Baza:
 
     def reci(self):
         with self.brava:
-            return [{"osoba": o["id"], "uredjaj": o["uredjaj"], **r} for o in self.osobe.values() for r in o["reci"]]
+            return [{"osoba": o["id"], "uredjaj": o["uredjaj"], "slusa": o.get("slusa", ""), **r} for o in self.osobe.values() for r in o["reci"]]

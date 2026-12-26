@@ -12,6 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Literal
 
 import numpy as np
 import uvicorn
@@ -21,6 +22,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
 
 from baza import Baza, osoba_iz
 from secenje import iseci, po_plocicama
@@ -31,6 +33,11 @@ KOMANDE = ["napred", "nazad", "levo", "desno", "stop"]
 SLICNE = ["tesno", "stub", "napravi", "nared", "leto", "lepo"]
 DRUGE = ["kuća", "voda", "sutra", "plavo", "prozor", "hleb", "mačka", "telefon", "dobro", "ponedeljak", "lepo", "leto", "tesno", "deset", "stub", "zapad", "napravi", "nared", "stefan", "larper"]
 NACINI = ["normalno", "brzo", "dugo", "kratko", "tiho", "glasno"]
+SLUSAOCI = {"Jovan": 0.53, "Simona": 0.47}
+RAZLOZI = ["isečeno", "buka", "dva glasa", "nema reči"]
+NEPOZNATA = "nešto drugo"
+NEMA_SUDA = "nije preslušano"
+PO_REDU = ["sumnjivo", "čeka", "preskočeno", "provereno"]
 TAKTOVA = 8
 SLOVA = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 NAJVISE_BAJTOVA = 2_000_000
@@ -52,6 +59,8 @@ novi = defaultdict(deque)
 async def zivot(app):
     sve["baza"] = Baza(napravi())
     sve["whisper"] = Whisper()
+    prevedi_stare_ocene()
+    podeli()
     ceka = [(o, r) for o in sve["baza"].osobe.values() for r in o["runde"] if r.get("secenje") != SECENJE]
     poslovi = [stare.submit(proveri_staru, *c) for c in ceka]
     yield
@@ -85,6 +94,37 @@ def prijavljen(zahtev: Request):
 def tim(zahtev: Request):
     if not prijavljen(zahtev):
         raise HTTPException(401, "Prijavi se")
+
+
+def prevedi_stare_ocene():
+    for o in sve["baza"].osobe.values():
+        stare_ocene = [r for r in o["reci"] if r["stanje"] in ("ručno", "baceno")]
+        for r in stare_ocene:
+            dobra, trazena = r["stanje"] == "ručno", Path(r["fajl"]).stem.split("_")[2]
+            r["presude"] = [{
+                "sud": "dobro" if dobra else "loše", "rec": r["rec"] if dobra else "", "razlog": "", "beleska": "",
+                "od": r["od"], "do": r["do"], "ko": "tim", "kad": r["vreme"],
+            }]
+            r["rec"], r["stanje"] = trazena, "provereno" if r["prepoznato"] == trazena else "sumnjivo"
+        if stare_ocene:
+            sve["baza"].sacuvaj(o)
+
+
+def ko_je_na_redu():
+    zbir = {s: 0 for s in SLUSAOCI}
+    for o in sve["baza"].osobe.values():
+        if o.get("slusa"):
+            zbir[o["slusa"]] += len(o["reci"])
+    return min(zbir, key=lambda s: zbir[s] / SLUSAOCI[s])
+
+
+def podeli():
+    baza = sve["baza"]
+    with baza.brava:
+        bez = [o for o in baza.osobe.values() if o["reci"] and not o.get("slusa")]
+        for o in sorted(bez, key=lambda o: (-len(o["reci"]), o["id"])):
+            o["slusa"] = ko_je_na_redu()
+            baza.sacuvaj(o)
 
 
 def procitaj(bajtovi):
@@ -152,6 +192,8 @@ def sacuvaj_rundu(osoba, bajtovi, reci, nacini, pocetci, opis):
         if osoba["id"] not in baza.osobe:
             baza.skladiste.obrisi(osoba["id"])
             raise HTTPException(404, "Snimci su obrisani")
+        if not osoba.get("slusa"):
+            osoba["slusa"] = ko_je_na_redu()
         osoba["runde"].append(runda)
         osoba["reci"] += nove
         baza.sacuvaj(osoba)
@@ -184,10 +226,9 @@ def proveri(osoba, runda):
         if osoba["id"] not in baza.osobe:
             return None
         runda["secenje"] = SECENJE
-        if not any(r["stanje"] in ("ručno", "baceno") for r in reci):
-            for fajl, bajtovi in fajlovi.items():
-                baza.skladiste.upisi(f"{osoba['id']}/{fajl}", bajtovi)
-            for r, nova in zip(reci, nove):
+        for r, nova in zip(reci, nove):
+            if not r.get("presude"):
+                baza.skladiste.upisi(f"{osoba['id']}/{r['fajl']}", fajlovi[r["fajl"]])
                 r.update(nova)
         baza.sacuvaj(osoba)
     return sum(nova["prepoznato"] == rec and nova["stanje"] != "preskočeno" for nova, rec in zip(nove, trazene))
@@ -252,8 +293,10 @@ def obrisi(kod: str):
 
 
 @app.get("/snimci")
+@app.get("/preslusaj")
 def strana(zahtev: Request):
-    return FileResponse(OVDE / ("snimci.html" if prijavljen(zahtev) else "ulaz.html"), headers={"Cache-Control": "no-store"})
+    ime = zahtev.url.path.strip("/") if prijavljen(zahtev) else "ulaz"
+    return FileResponse(OVDE / f"{ime}.html", headers={"Cache-Control": "no-store"})
 
 
 @app.post("/api/tim/ulaz")
@@ -273,37 +316,63 @@ def izlaz(odgovor: Response):
     return {"izlaz": True}
 
 
+def redni_runde(fajl):
+    return int(Path(fajl).stem.split("_")[0])
+
+
+def snimci():
+    glasovi = {(o["id"], r["redni"]): r.get("glas", 1) for o in list(sve["baza"].osobe.values()) for r in o["runde"]}
+    lista = []
+    for r in sve["baza"].reci():
+        zadnja = (r.get("presude") or [{}])[-1]
+        lista.append({
+            **r, "sud": zadnja.get("sud", NEMA_SUDA), "cuje": zadnja.get("rec") or r["rec"], "razlog": zadnja.get("razlog", ""),
+            "beleska": zadnja.get("beleska", ""), "ko": zadnja.get("ko", ""), "kad": zadnja.get("kad", ""),
+            "redni": redni_runde(r["fajl"]), "glas": glasovi[r["osoba"], redni_runde(r["fajl"])],
+        })
+    return lista
+
+
 @app.get("/api/tim/pregled", dependencies=[Depends(tim)])
 def pregled():
-    reci = sve["baza"].reci()
-    broj = lambda polje: dict(Counter(r[polje] for r in reci))
-    grupa = lambda r: r["rec"] if r["rec"] in KOMANDE else "druge reči"
-    po_reci = {k: dict(Counter(r["stanje"] for r in reci if grupa(r) == k)) for k in KOMANDE + ["druge reči"]}
+    reci = snimci()
+    grupa = lambda r: r["cuje"] if r["cuje"] in KOMANDE else "druge reči"
+    ostalo = Counter(r["osoba"] for r in reci if r["sud"] == NEMA_SUDA)
     osobe = [{
-        "id": o["id"], "uredjaj": o["uredjaj"], "pristanak": o["pristanak"], "runde": len(o["runde"]), "reci": len(o["reci"]),
-        "sumnjivo": sum(r["stanje"] == "sumnjivo" for r in o["reci"]),
-    } for o in sve["baza"].osobe.values()]
+        "id": o["id"], "uredjaj": o["uredjaj"], "pristanak": o["pristanak"], "reci": len(o["reci"]),
+        "slusa": o.get("slusa", ""), "ostalo": ostalo[o["id"]],
+    } for o in list(sve["baza"].osobe.values())]
     return {
-        "ukupno": len(reci), "minuta": round(sum(r["do"] - r["od"] for r in reci) / 60, 1), "stanja": broj("stanje"),
-        "nacini": {n: broj("nacin").get(n, 0) for n in NACINI}, "po_reci": po_reci, "osobe": sorted(osobe, key=lambda o: o["pristanak"], reverse=True),
+        "ukupno": len(reci), "minuta": round(sum(r["do"] - r["od"] for r in reci) / 60, 1),
+        "sudovi": Counter(r["sud"] for r in reci), "nacini": {n: sum(r["nacin"] == n for r in reci) for n in NACINI},
+        "po_reci": {k: Counter(r["sud"] for r in reci if grupa(r) == k) for k in KOMANDE + ["druge reči"]},
+        "slusaoci": {s: Counter(r["sud"] for r in reci if r["slusa"] == s) for s in SLUSAOCI},
+        "osobe": sorted(osobe, key=lambda o: o["pristanak"], reverse=True),
     }
 
 
 @app.get("/api/tim/reci", dependencies=[Depends(tim)])
-def spisak(rec: str = "", stanje: str = "", nacin: str = "", osoba: str = "", strana: int = Query(0, ge=0), po: int = Query(50, ge=1, le=200)):
-    if rec == "druge":
-        uslov = lambda r: r["rec"] in DRUGE
-    else:
-        uslov = lambda r: not rec or r["rec"] == rec
-    trazi = {k: v for k, v in {"stanje": stanje, "nacin": nacin, "osoba": osoba}.items() if v}
-    nadjene = [r for r in sve["baza"].reci() if uslov(r) and all(r[k] == v for k, v in trazi.items())]
+def spisak(
+    rec: str = "", sud: str = "", stanje: str = "", nacin: str = "", osoba: str = "", strana: int = Query(0, ge=0), po: int = Query(50, ge=1, le=200),
+):
+    trazi = {k: v for k, v in {"sud": sud, "stanje": stanje, "nacin": nacin, "osoba": osoba}.items() if v}
+    uslov = lambda r: not rec or r["cuje"] == rec or rec == "druge" and r["cuje"] not in KOMANDE
+    nadjene = [r for r in snimci() if uslov(r) and all(r[k] == v for k, v in trazi.items())]
     nadjene.sort(key=lambda r: (r["vreme"], r["fajl"]), reverse=True)
     return {"ukupno": len(nadjene), "reci": nadjene[strana * po:(strana + 1) * po]}
 
 
+@app.get("/api/tim/red", dependencies=[Depends(tim)])
+def red_za_slusanje(ko: Literal[*SLUSAOCI]):
+    polja = ["osoba", "fajl", "redni", "rec", "nacin", "od", "do", "glas", "sud", "cuje", "razlog", "beleska"]
+    moji = [r for r in snimci() if r["slusa"] == ko]
+    moji.sort(key=lambda r: (PO_REDU.index(r["stanje"]), r["osoba"], r["fajl"]))
+    return [{k: r[k] for k in polja} for r in moji]
+
+
 def jedna(osoba, fajl):
     o = sve["baza"].osobe.get(osoba)
-    r = next((r for r in o["reci"] if r["fajl"] == fajl), None) if o else None
+    r = next((r for r in o["reci"] + o["runde"] if r["fajl"] == fajl), None) if o else None
     if not r:
         raise HTTPException(404, "Nema tog snimka")
     return o, r
@@ -312,29 +381,72 @@ def jedna(osoba, fajl):
 @app.get("/api/tim/zvuk", dependencies=[Depends(tim)])
 def pusti(osoba: str, fajl: str):
     jedna(osoba, fajl)
-    return Response(sve["baza"].skladiste.citaj(f"{osoba}/{fajl}"), media_type="audio/wav")
+    return Response(sve["baza"].skladiste.citaj(f"{osoba}/{fajl}"), media_type="audio/wav", headers={"Cache-Control": "no-store"})
+
+
+class Presuda(BaseModel):
+    osoba: str
+    fajl: str = Field(pattern="^reci/")
+    ko: Literal[*SLUSAOCI]
+    sud: Literal["dobro", "loše", "ne znam"]
+    rec: Literal["", *dict.fromkeys(KOMANDE + DRUGE), NEPOZNATA] = ""
+    razlog: Literal["", *RAZLOZI] = ""
+    beleska: str = Field("", max_length=300)
+    od: float = Field(ge=0)
+    do: float
 
 
 @app.post("/api/tim/presuda", dependencies=[Depends(tim)])
-def presudi(osoba: str, fajl: str, rec: str):
-    if rec not in KOMANDE + DRUGE + ["baci"]:
-        raise HTTPException(400, "Nepoznata reč")
-    o, r = jedna(osoba, fajl)
+def presudi(p: Presuda):
+    if (p.sud == "dobro") != bool(p.rec) or (p.sud == "loše") != bool(p.razlog):
+        raise HTTPException(400, "Uz dobro ide reč, a uz loše razlog")
+    baza, (o, r) = sve["baza"], jedna(p.osoba, p.fajl)
+    novi_isecak = None
+    if (p.od, p.do) != (r["od"], r["do"]):
+        ceo = procitaj(baza.skladiste.citaj(f"{p.osoba}/runde/{redni_runde(p.fajl):03d}.wav"))
+        if not p.od + 0.1 <= p.do <= len(ceo) / UCESTANOST:
+            raise HTTPException(400, "Loše ivice")
+        novi_isecak = u_wav(isecak(ceo, p.od, p.do))
+    with baza.brava:
+        if p.osoba not in baza.osobe:
+            raise HTTPException(404, "Snimci su obrisani")
+        if novi_isecak:
+            baza.skladiste.upisi(f"{p.osoba}/{p.fajl}", novi_isecak)
+            r.setdefault("secenje_masine", [r["od"], r["do"]])
+            r["od"], r["do"] = p.od, p.do
+        r.setdefault("presude", []).append({**p.model_dump(exclude={"osoba", "fajl"}), "kad": sada()})
+        baza.sacuvaj(o)
+    return {"prepoznato": r["prepoznato"], "stanje": r["stanje"]}
+
+
+class Glas(BaseModel):
+    osoba: str
+    redni: int
+    glas: int = Field(ge=1, le=4)
+
+
+@app.post("/api/tim/glas", dependencies=[Depends(tim)])
+def upisi_glas(g: Glas):
+    o, runda = jedna(g.osoba, f"runde/{g.redni:03d}.wav")
     with sve["baza"].brava:
-        r["stanje"] = "baceno" if rec == "baci" else "ručno"
-        if rec != "baci":
-            r["rec"] = rec
+        runda["glas"] = g.glas
         sve["baza"].sacuvaj(o)
-    return r
+    return {"glas": g.glas}
 
 
 @app.get("/api/tim/labele.csv", dependencies=[Depends(tim)])
 def izvoz():
     f = io.StringIO()
-    polja = ["osoba", "fajl", "rec", "stanje", "nacin", "takt", "uredjaj", "prepoznato", "ocena", "vreme"]
+    polja = [
+        "govornik", "fajl", "trazena", "cuje", "sud", "razlog", "beleska", "ko", "kad", "stanje", "prepoznato", "ocena",
+        "nacin", "takt", "od", "do", "uredjaj", "vreme",
+    ]
     tabela = csv.DictWriter(f, polja, extrasaction="ignore")
     tabela.writeheader()
-    tabela.writerows({**r, "fajl": f"{r['osoba']}/{r['fajl']}"} for r in sve["baza"].reci() if r["stanje"] not in ("baceno", "preskočeno"))
+    for r in snimci():
+        govornik = r["osoba"] if r["glas"] == 1 else f"{r['osoba']}-{r['glas']}"
+        cuje = r["cuje"] if r["sud"] == "dobro" else ""
+        tabela.writerow({**r, "govornik": govornik, "fajl": f"{r['osoba']}/{r['fajl']}", "trazena": r["rec"], "cuje": cuje})
     return Response(f.getvalue(), media_type="text/csv", headers={"Content-Disposition": "attachment; filename=labele.csv"})
 
 

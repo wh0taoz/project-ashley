@@ -23,6 +23,7 @@ cd server && uv run python server.py
 ```
 
 Igra je na http://localhost:4194, a tabla sa snimcima na http://localhost:4194/snimci (lozinka je `LOZINKA` iz `.env`).
+Snimci se preslušavaju i ocenjuju na http://localhost:4194/preslusaj. Dele se po osobi koja je snimala, u odnosu iz `SLUSAOCI` u `server/server.py`, a ocene stoje u `labele.json` te osobe.
 Bez `BUCKET` u `.env` snimci se čuvaju u `server/podaci`.
 
 ## AWS

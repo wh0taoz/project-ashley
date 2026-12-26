@@ -1,4 +1,6 @@
+import csv
 import io
+import json
 import threading
 import wave
 from collections import Counter
@@ -210,8 +212,11 @@ def test_samo_tim(klijent, monkeypatch):
     assert "Lozinka" in klijent.get("/snimci").text
     assert klijent.post("/api/tim/ulaz", json={"lozinka": "pogresno"}).status_code == 401
     klijent.cookies.set("tim", "pogresno")
-    for adresa in ["/api/tim/pregled", "/api/tim/reci", "/api/tim/labele.csv", "/api/tim/zvuk?osoba=a&fajl=b"]:
+    assert "Lozinka" in klijent.get("/preslusaj").text
+    for adresa in ["/api/tim/pregled", "/api/tim/reci", "/api/tim/red?ko=Jovan", "/api/tim/labele.csv", "/api/tim/zvuk?osoba=a&fajl=b"]:
         assert klijent.get(adresa).status_code == 401
+    for adresa in ["/api/tim/presuda", "/api/tim/glas"]:
+        assert klijent.post(adresa, json={}).status_code == 401
     monkeypatch.setenv("LOZINKA", "")
     klijent.cookies.set("tim", server.znak())
     assert "Lozinka" in klijent.get("/snimci").text
@@ -231,16 +236,99 @@ def test_tabla(klijent):
     posalji(klijent, kod)
     osoba = osoba_iz(kod)
     p = klijent.get("/api/tim/pregled").json()
-    assert (p["ukupno"], p["stanja"]) == (8, {"provereno": 2, "preskočeno": 6})
+    assert (p["ukupno"], p["sudovi"]) == (8, {"nije preslušano": 8})
     assert len(klijent.get("/api/tim/reci?rec=druge").json()["reci"]) == 1
     preskocene = klijent.get("/api/tim/reci?stanje=preskočeno&rec=stop").json()["reci"]
     assert len(preskocene) == 1
     opis = {"osoba": osoba, "fajl": preskocene[0]["fajl"]}
     assert klijent.get("/api/tim/zvuk", params=opis).content[:4] == b"RIFF"
     assert klijent.get("/api/tim/zvuk", params={"osoba": osoba, "fajl": "labele.json"}).status_code == 404
-    assert klijent.post("/api/tim/presuda", params={**opis, "rec": "nazad"}).json()["stanje"] == "ručno"
-    klijent.post("/api/tim/presuda", params={**opis, "rec": "baci"})
-    assert len(klijent.get("/api/tim/labele.csv").text.strip().splitlines()) == 3
+    assert klijent.get("/api/tim/zvuk", params={"osoba": osoba, "fajl": "runde/001.wav"}).content[:4] == b"RIFF"
+
+
+def presudi(klijent, r, sud="dobro", ko="Jovan", **ostalo):
+    telo = {"osoba": r["osoba"], "fajl": r["fajl"], "ko": ko, "sud": sud, "od": r["od"], "do": r["do"], **ostalo}
+    return klijent.post("/api/tim/presuda", json=telo).status_code
+
+
+def test_presude(klijent, skladiste):
+    prijavi(klijent)
+    kod = nova(klijent)
+    posalji(klijent, kod)
+    red = klijent.get("/api/tim/red?ko=Jovan").json()
+    assert len(red) == 8 and klijent.get("/api/tim/red?ko=Simona").json() == []
+    assert not {"prepoznato", "stanje"} & set(red[0])
+    a, b, c = red[:3]
+    assert presudi(klijent, a, rec=a["rec"]) == 200
+    assert presudi(klijent, a, rec="nazad", beleska="tiho") == 200
+    assert presudi(klijent, b, "loše", razlog="buka") == 200
+    assert presudi(klijent, c, "ne znam") == 200
+    for lose in [{"sud": "dobro"}, {"sud": "loše"}, {"sud": "ne znam", "rec": "levo"}]:
+        assert presudi(klijent, c, **lose) == 400
+    for lose in [{"rec": "blabla"}, {"rec": "levo", "ko": "Pera"}, {"rec": "levo", "fajl": "runde/001.wav"}]:
+        assert presudi(klijent, c, **lose) == 422
+    reci = {r["fajl"]: r for r in Baza(skladiste).osobe[osoba_iz(kod)]["reci"]}
+    assert [p["rec"] for p in reci[a["fajl"]]["presude"]] == [a["rec"], "nazad"]
+    assert reci[a["fajl"]]["rec"] == a["rec"]
+    assert klijent.get("/api/tim/pregled").json()["slusaoci"]["Jovan"] == {"dobro": 1, "loše": 1, "ne znam": 1, "nije preslušano": 5}
+    assert klijent.post("/api/tim/glas", json={"osoba": a["osoba"], "redni": 1, "glas": 2}).json() == {"glas": 2}
+    labele = list(csv.DictReader(io.StringIO(klijent.get("/api/tim/labele.csv").text)))
+    ocenjena = next(r for r in labele if r["fajl"].endswith(a["fajl"]))
+    assert len(labele) == 8 and {r["govornik"] for r in labele} == {a["osoba"] + "-2"}
+    assert (ocenjena["trazena"], ocenjena["cuje"], ocenjena["ko"], ocenjena["beleska"]) == (a["rec"], "nazad", "Jovan", "tiho")
+
+
+def test_nove_ivice(klijent, skladiste):
+    prijavi(klijent)
+    kod = nova(klijent)
+    posalji(klijent, kod)
+    r = klijent.get("/api/tim/red?ko=Jovan").json()[0]
+    assert presudi(klijent, r, rec=r["rec"], od=1.0, do=1.5) == 200
+    assert presudi(klijent, r, rec=r["rec"], od=1.0, do=99) == 400
+    assert presudi(klijent, r, rec=r["rec"], od=1.0, do=1.05) == 400
+    with wave.open(io.BytesIO(skladiste.citaj(f"{r['osoba']}/{r['fajl']}"))) as w:
+        assert w.getnframes() == 8000
+    osoba = Baza(skladiste).osobe[osoba_iz(kod)]
+    sacuvana = next(x for x in osoba["reci"] if x["fajl"] == r["fajl"])
+    assert (sacuvana["od"], sacuvana["do"], sacuvana["secenje_masine"]) == (1.0, 1.5, [r["od"], r["do"]])
+    ziva = server.sve["baza"].osobe[osoba["id"]]
+    ostale = [x for x in ziva["reci"] if x["fajl"] != r["fajl"]]
+    for x in ostale:
+        x["stanje"] = "čeka"
+    server.proveri(ziva, ziva["runde"][0])
+    assert next(x for x in ziva["reci"] if x["fajl"] == r["fajl"])["od"] == 1.0
+    assert all(x["stanje"] != "čeka" for x in ostale)
+
+
+def test_podela(klijent, monkeypatch):
+    monkeypatch.setattr(server, "SLUSAOCI", {"Jovan": 0.6, "Simona": 0.4})
+    prijavi(klijent)
+    for rundi in [3, 1, 1, 1]:
+        kod = nova(klijent)
+        for _ in range(rundi):
+            posalji(klijent, kod)
+    nova(klijent)
+    slusaoci = klijent.get("/api/tim/pregled").json()["slusaoci"]
+    assert {ko: sum(s.values()) for ko, s in slusaoci.items()} == {"Jovan": 32, "Simona": 16}
+
+
+def test_stari_snimci(skladiste, monkeypatch, request):
+    monkeypatch.setattr(server, "SLUSAOCI", {"Jovan": 0.6, "Simona": 0.4})
+    for i, broj in enumerate([5, 4, 3, 2]):
+        reci = [{"fajl": f"reci/001_{j}_levo.wav", "rec": "levo", "nacin": "normalno", "od": 0, "do": 1, "prepoznato": "levo", "ocena": -1, "stanje": "provereno", "vreme": "x"} for j in range(broj)]
+        osoba = {"id": f"o{i}", "uredjaj": "", "pristanak": "x", "runde": [{"redni": 1, "fajl": "runde/001.wav", "secenje": server.SECENJE}], "reci": reci}
+        if i == 0:
+            reci[0].update(rec="desno", stanje="ručno")
+            reci[1].update(stanje="baceno")
+        skladiste.upisi(f"o{i}/labele.json", json.dumps(osoba).encode())
+    k = request.getfixturevalue("klijent")
+    prijavi(k)
+    p = k.get("/api/tim/pregled").json()
+    assert {ko: sum(s.values()) for ko, s in p["slusaoci"].items()} == {"Jovan": 8, "Simona": 6}
+    assert p["sudovi"] == {"dobro": 1, "loše": 1, "nije preslušano": 12}
+    prva = next(r for r in k.get("/api/tim/reci?sud=dobro").json()["reci"])
+    assert (prva["rec"], prva["cuje"], prva["stanje"]) == ("levo", "desno", "provereno")
+    assert Baza(skladiste).osobe["o0"]["slusa"] in server.SLUSAOCI
 
 
 def test_najbolja():
